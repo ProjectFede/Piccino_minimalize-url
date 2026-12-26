@@ -15,7 +15,6 @@
     <symbol id="icon-slash" viewBox="0 0 24 24"><path d="M16 4 8 20"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
-    <symbol id="icon-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
     <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m4 20 1-5L16 4l4 4L9 19l-5 1Z"/></symbol>
     <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M4 6h16M9 6V4h6v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></symbol>
@@ -103,10 +102,16 @@
             <span class="label" id="create-tag-label">Tag</span>
             <button type="button" class="box input picker" id="create-tag" aria-labelledby="create-tag-label create-tag" aria-haspopup="menu" aria-expanded="false"></button>
           </div>
-          <button type="submit" class="box button dark">
-            <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-            Save link
-          </button>
+          <div class="command-buttons">
+            <button type="button" class="box button danger" id="cancel-link" title="Cancel (Esc)">
+              <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+              Cancel
+            </button>
+            <button type="submit" class="box button dark">
+              <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+              Save link
+            </button>
+          </div>
           <p class="command-note" id="command-note" role="status"></p>
           <p class="error box" role="alert" hidden></p>
         </div>
@@ -123,46 +128,49 @@
       </form>
 
       <section class="view" id="list-view">
-        <nav class="most-used" id="most-used" aria-label="Most used links" hidden></nav>
-
-        <div class="toolbar">
-          <div class="list-head">
-            <h2 id="list-title"></h2>
-            <span class="muted" id="list-count"></span>
-            <button type="button" class="plain" id="clear-search" aria-label="Show all links" title="Show all links" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
-            <button type="button" class="box button" id="sort" aria-haspopup="menu" aria-expanded="false"></button>
-          </div>
-          <div class="bulk" id="bulk" role="group" aria-label="Selected links" hidden>
-            <strong id="bulk-count" role="status"></strong>
-            <button type="button" class="box button" id="bulk-all">
-              <svg class="icon" aria-hidden="true"><use href="#icon-select"></use></svg>
-              Select all
-            </button>
-            <button type="button" class="box button" id="bulk-tag" aria-haspopup="menu" aria-expanded="false">
-              <svg class="icon" aria-hidden="true"><use href="#icon-tag"></use></svg>
-              Change tag
-            </button>
-            <button type="button" class="box button" id="bulk-group" aria-haspopup="menu" aria-expanded="false">
-              <svg class="icon" aria-hidden="true"><use href="#icon-group"></use></svg>
-              Add to group
-            </button>
-            <button type="button" class="box button delete" id="bulk-delete">
-              <svg class="icon" aria-hidden="true"><use href="#icon-delete"></use></svg>
-              Delete
-            </button>
-            <button type="button" class="box button accent" id="bulk-cancel">
-              <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
-              Cancel
-            </button>
-          </div>
-        </div>
-
         <div class="content">
-          <div class="list">
-            <ul class="links" id="links"></ul>
-            <div class="box empty" id="empty" hidden>
-              <p id="empty-text"></p>
-              <button type="button" class="box button accent" id="reset-filters">Show all links</button>
+          <div class="list-column">
+            <nav class="most-used" id="most-used" aria-label="Most used links" hidden></nav>
+
+            <div class="toolbar">
+              <div class="list-head">
+                <h2 id="list-title"></h2>
+                <span class="muted" id="list-count"></span>
+                <button type="button" class="plain" id="clear-search" aria-label="Show all links" title="Show all links" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
+                <button type="button" class="box button" id="sort" aria-haspopup="menu" aria-expanded="false"></button>
+                <button type="button" class="box button" id="select">Select</button>
+              </div>
+              <div class="bulk" id="bulk" role="group" aria-label="Selected links" hidden>
+                <strong id="bulk-count" role="status"></strong>
+                <button type="button" class="box button" id="bulk-all">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-select"></use></svg>
+                  <span id="bulk-all-label">Select all</span>
+                </button>
+                <button type="button" class="box button" id="bulk-tag" aria-haspopup="menu" aria-expanded="false">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-tag"></use></svg>
+                  Change tag
+                </button>
+                <button type="button" class="box button" id="bulk-group" aria-haspopup="menu" aria-expanded="false">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+                  Add to group
+                </button>
+                <button type="button" class="box button delete" id="bulk-delete">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-delete"></use></svg>
+                  Delete
+                </button>
+                <button type="button" class="box button accent" id="bulk-cancel">
+                  <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+                  Cancel
+                </button>
+              </div>
+            </div>
+
+            <div class="list">
+              <ul class="box links" id="links"></ul>
+              <div class="box empty" id="empty" hidden>
+                <p id="empty-text"></p>
+                <button type="button" class="box button accent" id="reset-filters">Show all links</button>
+              </div>
             </div>
           </div>
           <div class="side">
