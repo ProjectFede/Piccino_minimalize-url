@@ -273,14 +273,13 @@ function render() {
   detail.replaceChildren(...(selected ? linkDetail(selected, groups.filter(group => group.linkIds.includes(selected.id)), {
     onCopy: () => copy(selected),
     onPin: () => togglePin(selected),
-    onEdit: field => showEdit(selected, field),
-    onTag: button => chooseTag(button, selected),
-    onGroup: button => chooseGroup(button, [selected.id]),
-    onQr: () => showQr(selected),
-    onDelete: () => showDelete(selected),
-    onToggleExtra: () => toggleExtra(selected),
-    onToggleLimit: () => toggle(selected, 'clickLimit', 'Click limit removed'),
-    onToggleExpiry: () => toggle(selected, 'expiresAt', 'Expiry date removed')
+    onEdit: () => showEdit(selected),
+    onReactivate: () => reactivate(selected),
+    onMore: button => showMenu(button, [
+      { label: 'Show QR code', icon: 'qr', run: () => showQr(selected) },
+      { label: 'Add to group', icon: 'plus', run: () => chooseGroup(button, [selected.id]) },
+      { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(selected) }
+    ])
   }) : []));
   detail.scrollTop = detailScroll;
 
@@ -389,6 +388,8 @@ function openEditDialog(link, focus) {
   fields.title.value = link.title;
   fields.clickLimit.value = link.clickLimit ?? '';
   fields.expiresAt.value = link.expiresAt ? localDateTime(link.expiresAt) : '';
+  fields.acceptsExtra.checked = link.acceptsExtra;
+  byId('edit-extra-note').textContent = `/${link.code}/page opens a page inside the address`;
   renderTagPickers();
   showError(editForm, null);
   editDialog.showModal();
@@ -604,19 +605,6 @@ function showBulkDelete() {
   });
 }
 
-function chooseTag(button, link) {
-  const change = async id => {
-    try {
-      await api.changeTag([link.id], id);
-      await refresh();
-      showToast(id === null ? `Tag removed from /${link.code}` : `Tag of /${link.code} changed`);
-    } catch (error) {
-      showToast(error.message, true);
-    }
-  };
-  showMenu(button, tagItems(tags, link.tag?.id ?? null, change, () => showTags(change)));
-}
-
 function stopSelecting() {
   isSelecting = false;
   checkedIds.clear();
@@ -627,16 +615,12 @@ function changeCheckedTag(id) {
   return runBulk(() => api.changeTag(ids, id), `Tag changed on ${linkCount(ids.length)}`);
 }
 
-async function toggle(link, field, message) {
-  if (link[field] === null) {
-    showEdit(link, field);
-    return;
-  }
-
+async function reactivate(link) {
+  const field = isPastExpiry(link) ? 'expiresAt' : 'clickLimit';
   try {
     await api.updateLink(link.id, { ...link, tagId: link.tag?.id, [field]: null });
     await refresh();
-    showToast(message);
+    showToast(field === 'expiresAt' ? 'Expiry date removed' : 'Click limit removed');
   } catch (error) {
     showToast(error.message, true);
   }
@@ -661,16 +645,6 @@ function togglePin(link) {
   return ids.includes(link.id)
     ? savePinned(ids.filter(id => id !== link.id), `/${link.code} unpinned`)
     : savePinned([...ids, link.id], `/${link.code} pinned`);
-}
-
-async function toggleExtra(link) {
-  try {
-    await api.updateLink(link.id, { ...link, tagId: link.tag?.id, acceptsExtra: !link.acceptsExtra });
-    await refresh();
-    showToast(link.acceptsExtra ? `/${link.code} no longer accepts an extra part` : `/${link.code} accepts an extra part`);
-  } catch (error) {
-    showToast(error.message, true);
-  }
 }
 
 async function submit(container, button, action) {
@@ -958,7 +932,7 @@ editForm.addEventListener('submit', event => {
       tagId: editTagId,
       clickLimit: fields.clickLimit.value ? Number(fields.clickLimit.value) : null,
       expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
-      acceptsExtra: openLink.acceptsExtra
+      acceptsExtra: fields.acceptsExtra.checked
     };
     const link = await api.updateLink(openLink.id, values);
     selectedId = link.id;
