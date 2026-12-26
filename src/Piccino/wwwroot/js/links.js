@@ -2,6 +2,7 @@ import { element, icon } from './dom.js';
 
 const chartDays = 30;
 const newLinkDays = 7;
+const unusedDays = 30;
 const sparklineDays = 12;
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
 const shortDayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
@@ -14,7 +15,11 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
 const shortUrl = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 const clicks = count => `${count.toLocaleString('en-GB')} ${count === 1 ? 'click' : 'clicks'}`;
 const sum = days => days.reduce((total, day) => total + day.count, 0);
-const isPastExpiry = link => link.expiresAt !== null && new Date(link.expiresAt) <= new Date();
+export const isPastExpiry = link => link.expiresAt !== null && new Date(link.expiresAt) <= new Date();
+
+const endReason = link => isPastExpiry(link)
+  ? `expired on ${dayFormat.format(new Date(link.expiresAt))}`
+  : `${link.clickCount} of ${link.clickLimit} clicks used`;
 
 function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -59,6 +64,44 @@ export function quickLink(link) {
   }, `/${link.code}`);
 }
 
+export function linksToReview(links) {
+  const oldest = Date.now() - unusedDays * 86400000;
+  return {
+    expired: links.filter(link => !link.isActive),
+    unused: links.filter(link => link.isActive && link.clickCount === 0 && Date.parse(link.createdAt) < oldest)
+  };
+}
+
+export function reviewSection(name, reason, rows) {
+  return element('section', {},
+    element('div', { class: 'review-head' }, element('h3', {}, name), element('span', { class: 'muted' }, reason)),
+    element('ul', { class: 'box rows' }, ...rows));
+}
+
+export function reviewRow(link, { onExtend, onDelete }) {
+  const { title, url } = names(link);
+  return element('li', { class: 'review-row' },
+    codeLink(link),
+    rowText(title, link.isActive ? url : endReason(link).replace(/^e/, 'E')),
+    onExtend && element('button', { type: 'button', class: 'box button', 'data-key': `extend-${link.id}`, onclick: onExtend },
+      isPastExpiry(link) ? 'Extend' : 'Raise limit'),
+    element('button', { type: 'button', class: 'box button delete', 'data-key': `remove-${link.id}`, onclick: onDelete }, 'Delete'));
+}
+
+export function groupLinkRow(link, onRemove) {
+  const { title, url } = names(link);
+  return element('li', { class: 'group-row' },
+    codeLink(link),
+    rowText(title, link.isActive ? url : `No longer opens: ${endReason(link)}`),
+    element('button', {
+      type: 'button',
+      class: 'plain',
+      title: 'Remove from group',
+      'aria-label': `Remove /${link.code} from the group`,
+      onclick: onRemove
+    }, icon('close')));
+}
+
 export function summary(links, onSelect) {
   const row = (link, value) => element('li', {},
     element('button', { type: 'button', onclick: () => onSelect(link) },
@@ -79,6 +122,12 @@ export function summary(links, onSelect) {
     used: used.length ? used.map(link => row(link, clicks(recentClicks(link)))) : none('No clicks in this period yet.'),
     unused: unused.length ? unused.map(link => row(link, null)) : none('You have opened every link at least once.')
   };
+}
+
+function rowText(title, note) {
+  return element('div', { class: 'row-text' },
+    element('strong', {}, title),
+    note ? element('span', { class: 'muted' }, note) : null);
 }
 
 export function sparklineScale(links) {
@@ -145,10 +194,10 @@ function chart(link) {
       }, ...columns));
 }
 
-function codeLink(link, selected) {
+export function codeLink(link, selected = false) {
   const color = link.tag?.color ?? (selected ? 'accent' : '');
   return element('a', {
-    class: `code ${color}`,
+    class: `code ${color}${link.isActive ? '' : ' ended'}`,
     href: `/${link.code}`,
     target: '_blank',
     rel: 'noreferrer',
@@ -163,9 +212,6 @@ function tagPill(link) {
 
 export function linkRow(link, { selected, checked, scale, onSelect, onCheck, onMenu }) {
   const { title, url } = names(link);
-  const reason = isPastExpiry(link)
-    ? `expired on ${dayFormat.format(new Date(link.expiresAt))}`
-    : `${link.clickCount} of ${link.clickLimit} clicks used`;
 
   return element('li', { class: `box link${selected ? ' selected' : ''}${link.isActive ? '' : ' expired'}` },
     element('input', {
@@ -189,7 +235,7 @@ export function linkRow(link, { selected, checked, scale, onSelect, onCheck, onM
         link.isActive ? null : element('span', { class: 'status' }, isPastExpiry(link) ? 'Expired' : 'Used up')),
       link.isActive && !url
         ? null
-        : element('span', { class: 'url' }, link.isActive ? url : `No longer opens: ${reason}`)),
+        : element('span', { class: 'url' }, link.isActive ? url : `No longer opens: ${endReason(link)}`)),
     element('div', { class: 'link-tag' }, tagPill(link)),
     ...(link.clickCount
       ? [sparkline(link, scale), element('span', { class: 'clicks' }, clicks(link.clickCount))]

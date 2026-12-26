@@ -1,9 +1,12 @@
 import * as api from './api.js';
-import { element, icon, showError, showToast } from './dom.js';
+import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
-import { groupItems, groupRow } from './groups.js';
-import { linkDetail, linkRow, mostUsed, quickLink, sparklineScale, summary } from './links.js';
-import { colorPicker, linkCount, tagDot, tagItems, tagRow, unusedColor } from './tags.js';
+import { groupItems, groupPage, groupRow } from './groups.js';
+import {
+  isPastExpiry, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, sparklineScale, summary
+} from './links.js';
+import { navItem } from './sidebar.js';
+import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
 
 const byId = id => document.getElementById(id);
 const createForm = byId('create-form');
@@ -13,6 +16,8 @@ const tagsDialog = byId('tags-dialog');
 const tagForm = byId('tag-form');
 const groupsDialog = byId('groups-dialog');
 const groupForm = byId('group-form');
+const addDialog = byId('add-dialog');
+const addForm = byId('add-form');
 const importDialog = byId('import-dialog');
 const importForm = byId('import-form');
 const summaryDialog = byId('summary-dialog');
@@ -21,12 +26,7 @@ const qrDialog = byId('qr-dialog');
 const qrImage = byId('qr-image');
 const menu = byId('menu');
 const detail = byId('detail');
-
-const statuses = [
-  { value: 'all', label: 'All', matches: () => true },
-  { value: 'active', label: 'Active', matches: link => link.isActive },
-  { value: 'expired', label: 'Expired', matches: link => !link.isActive }
-];
+const sidebar = byId('sidebar');
 
 const lastExpiry = Number.MAX_SAFE_INTEGER;
 const expiryOrder = link => {
@@ -47,8 +47,7 @@ let tags = [];
 let groups = [];
 let selectedId = null;
 const checkedIds = new Set();
-let status = statuses[0];
-let tagId = null;
+let section = 'all';
 let search = '';
 let sort = sorts.find(item => item.value === localStorage.getItem('sort')) ?? sorts[0];
 let createTagId = null;
@@ -57,17 +56,21 @@ let openLink = null;
 let confirmAction = null;
 let useNewTag = null;
 let useNewGroup = null;
+let addableLinks = [];
 let bookmarks = [];
 let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
 let menuButton = null;
 
+const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
+const currentGroup = () => groups.find(group => section === `group-${group.id}`);
+
 function visibleLinks() {
   const text = search.trim().toLowerCase();
+  const tag = currentTag();
   return links
     .filter(link =>
-      status.matches(link)
-      && (tagId === null || link.tag?.id === tagId)
+      (!tag || link.tag?.id === tag.id)
       && [link.code, link.title, link.targetUrl].some(value => value.toLowerCase().includes(text)))
     .sort((a, b) => (text ? searchRank(a, text) - searchRank(b, text) : 0) || sort.compare(a, b));
 }
@@ -80,27 +83,66 @@ function searchRank(link, text) {
   return code.startsWith(text) ? 1 : 2;
 }
 
-function renderFilters() {
-  byId('status-filter').replaceChildren(...statuses.map(item => element('button', {
-    type: 'button',
-    'aria-pressed': String(item === status),
-    'data-key': `status-${item.value}`,
-    onclick: () => { status = item; render(); }
-  }, `${item.label} ${links.filter(item.matches).length}`)));
+function openSection(name) {
+  section = name;
+  search = byId('search').value = '';
+  sidebar.hidePopover();
+  render();
+}
 
-  const tagFilter = byId('tag-filter');
-  const tagScroll = tagFilter.scrollLeft;
-  tagFilter.replaceChildren(...tags.filter(tag => tag.linkCount > 0).map(tag => element('button', {
-    type: 'button',
-    class: `tag ${tag.color}`,
-    'aria-pressed': String(tag.id === tagId),
-    'data-key': `tag-${tag.id}`,
-    onclick: () => { tagId = tag.id === tagId ? null : tag.id; render(); }
-  }, tag.name)));
-  tagFilter.scrollLeft = tagScroll;
+function renderSidebar() {
+  const { expired, unused } = linksToReview(links);
+  const reviewCount = expired.length + unused.length;
+  const item = (key, label, count, options = {}) => navItem({
+    key, label, count, current: section === key, onSelect: () => openSection(key), ...options
+  });
 
-  const sortName = sort.label.charAt(0).toLowerCase() + sort.label.slice(1);
-  byId('sort').replaceChildren(icon('sort'), `Sort: ${sortName}`, icon('chevron'));
+  byId('nav-main').replaceChildren(
+    item('all', 'All links', links.length),
+    item('review', 'To review', reviewCount, { warning: reviewCount > 0 }));
+  byId('nav-groups').replaceChildren(...groups.map(group =>
+    item(`group-${group.id}`, `/${group.name}`, group.linkIds.length)));
+  byId('nav-tags').replaceChildren(...tags.map(tag =>
+    item(`tag-${tag.id}`, tag.name, tag.linkCount, { color: tag.color })));
+}
+
+function renderListHead(visible) {
+  byId('list-title').textContent = currentTag()?.name ?? 'All links';
+  byId('list-count').textContent = linkCount(visible.length);
+  byId('sort').replaceChildren(icon('sort'), sort.label);
+}
+
+function renderSection() {
+  const group = currentGroup();
+  byId('list-view').hidden = section === 'review' || Boolean(group);
+  byId('review-view').hidden = section !== 'review';
+  byId('group-view').hidden = !group;
+
+  if (section === 'review') {
+    renderReview();
+  }
+  if (group) {
+    byId('group-view').replaceChildren(...groupPage(group, links, {
+      onAdd: () => showAddLinks(group),
+      onOpen: () => openGroup(group.id),
+      onRemove: link => removeFromGroup(group, link)
+    }));
+  }
+}
+
+function renderReview() {
+  const { expired, unused } = linksToReview(links);
+  const row = link => reviewRow(link, {
+    onExtend: link.isActive ? null : () => showEdit(link, isPastExpiry(link) ? 'expiresAt' : 'clickLimit'),
+    onDelete: () => showDelete(link)
+  });
+  const sections = [
+    expired.length ? reviewSection('Expired', 'They no longer open.', expired.map(row)) : null,
+    unused.length ? reviewSection('Never opened', 'Saved more than 30 days ago.', unused.map(row)) : null
+  ].filter(Boolean);
+  byId('review').replaceChildren(...(sections.length
+    ? sections
+    : [element('p', { class: 'box empty' }, 'Nothing to review. All your links work and you use them.')]));
 }
 
 function renderBulk(visible) {
@@ -146,7 +188,7 @@ function renderTags() {
 
 function renderMostUsed() {
   const used = mostUsed(links, 8);
-  byId('most-used').hidden = used.length === 0;
+  byId('most-used').hidden = used.length === 0 || section !== 'all';
   byId('most-used').replaceChildren(element('strong', {}, 'Most used'), ...used.map(quickLink));
 }
 
@@ -174,9 +216,11 @@ function render() {
     ?? [...links].sort(sort.compare)[0];
   const scale = sparklineScale(links);
 
+  renderSidebar();
   renderMostUsed();
-  renderFilters();
+  renderListHead(visible);
   renderBulk(visible);
+  renderSection();
 
   byId('links').replaceChildren(...visible.map(link => linkRow(link, {
     selected: link === selected,
@@ -198,7 +242,7 @@ function render() {
   byId('reset-filters').hidden = links.length === 0;
   byId('empty-text').textContent = links.length === 0
     ? 'You don\'t have any links yet. Create the first one above.'
-    : 'No links match your search.';
+    : search.trim() ? 'No links match your search.' : 'No links with this tag yet.';
 
   const detailScroll = detail.querySelector('.detail-body')?.scrollTop ?? 0;
   detail.hidden = !selected;
@@ -231,8 +275,8 @@ async function refresh() {
     return;
   }
 
-  if (!links.some(link => link.tag?.id === tagId)) {
-    tagId = null;
+  if (section !== 'review' && !currentTag() && !currentGroup()) {
+    section = 'all';
   }
 
   const focusedKey = document.activeElement?.dataset.key;
@@ -244,8 +288,7 @@ async function refresh() {
 }
 
 function resetFilters() {
-  status = statuses[0];
-  tagId = null;
+  section = 'all';
   search = byId('search').value = '';
 }
 
@@ -366,6 +409,35 @@ async function addToGroup(group, ids) {
   checkedIds.clear();
   await refresh();
   showToast(`${linkCount(ids.length)} added to /${group.name}`);
+}
+
+async function removeFromGroup(group, link) {
+  try {
+    await api.updateGroup(group.id, { name: group.name, linkIds: group.linkIds.filter(id => id !== link.id) });
+    await refresh();
+    showToast(`/${link.code} removed from /${group.name}`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function showAddLinks(group) {
+  addableLinks = links
+    .filter(link => !group.linkIds.includes(link.id))
+    .sort((a, b) => a.code.localeCompare(b.code, 'en'));
+  byId('add-title').textContent = `Add links to /${group.name}`;
+  byId('add-empty').hidden = addableLinks.length > 0;
+  addForm.hidden = addableLinks.length === 0;
+  byId('add-list').replaceChildren(...addableLinks.map(link => choice(`/${link.code}`, link.title)));
+  showError(addDialog, null);
+  renderAddLinks();
+  addDialog.showModal();
+}
+
+function renderAddLinks() {
+  const chosen = byId('add-list').querySelectorAll('input:checked').length;
+  byId('add-submit').textContent = `Add ${linkCount(chosen)}`;
+  byId('add-submit').disabled = chosen === 0;
 }
 
 function chooseGroup(button, ids) {
@@ -649,6 +721,17 @@ groupForm.addEventListener('submit', event => {
   });
 });
 
+addForm.addEventListener('change', renderAddLinks);
+
+addForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submit(addDialog, event.submitter, async () => {
+    const boxes = [...byId('add-list').querySelectorAll('input')];
+    await addToGroup(currentGroup(), addableLinks.filter((_, index) => boxes[index].checked).map(link => link.id));
+    addDialog.close();
+  });
+});
+
 importForm.addEventListener('submit', event => {
   event.preventDefault();
   submit(importDialog, event.submitter, async () => {
@@ -684,10 +767,7 @@ byId('bookmarks-file').addEventListener('change', async event => {
   showError(importDialog, bookmarks.length
     ? null
     : found.length ? 'You have already saved all these bookmarks.' : 'There are no bookmarks in this file.');
-  byId('import-list').replaceChildren(...bookmarks.map(({ title, targetUrl }) => element('li', {},
-    element('label', { class: 'choice' },
-      element('input', { type: 'checkbox', class: 'check' }),
-      element('span', {}, element('strong', {}, title || targetUrl), element('span', { class: 'muted' }, targetUrl))))));
+  byId('import-list').replaceChildren(...bookmarks.map(({ title, targetUrl }) => choice(title || targetUrl, targetUrl)));
   renderImport();
 });
 
@@ -711,18 +791,19 @@ byId('paste-url').addEventListener('click', async () => {
   field.focus();
 });
 
-byId('open-groups').addEventListener('click', event =>
-  showMenu(event.currentTarget, groupItems(groups, group => openGroup(group.id), () => showGroups())));
+byId('manage-groups').addEventListener('click', () => showGroups());
 
-byId('open-tools').addEventListener('click', event => showMenu(event.currentTarget, [
+byId('open-settings').addEventListener('click', event => showMenu(event.currentTarget, [
   { label: 'Summary', icon: 'chart', run: showSummary },
-  { label: 'Import bookmarks', icon: 'bookmark', run: showImport },
+  { label: 'Import bookmarks', icon: 'select', run: showImport },
   { label: 'Save a backup', icon: 'download', run: saveBackup },
   { label: 'Restore a backup', icon: 'upload', run: () => byId('backup-file').click() },
+  { label: 'Save to Piccino', icon: 'bookmark', run: showBookmark },
   ...(canAddToDesktop ? [{ label: 'Add to desktop', icon: 'desktop', run: addToDesktop }] : []),
   ...(startup.isSupported
     ? [{ label: 'Start with Windows', icon: 'windows', checked: startup.isEnabled, run: toggleStartup }]
-    : [])
+    : []),
+  { label: 'Turn off Piccino', icon: 'power', className: 'delete', run: turnOff }
 ]));
 
 byId('delete-confirm').addEventListener('click', event => {
@@ -770,14 +851,6 @@ byId('edit-tag').addEventListener('click', event =>
 
 byId('manage-tags').addEventListener('click', () => showTags());
 
-byId('tag-filter').addEventListener('wheel', event => {
-  const row = event.currentTarget;
-  if (event.deltaY && row.scrollWidth > row.clientWidth) {
-    event.preventDefault();
-    row.scrollLeft += event.deltaY;
-  }
-}, { passive: false });
-
 byId('sort').addEventListener('click', event => showMenu(event.currentTarget, sorts.map(item => ({
   label: item.label,
   checked: item === sort,
@@ -824,6 +897,10 @@ document.addEventListener('keydown', event => {
     return;
   }
 
+  if (byId('list-view').hidden) {
+    return;
+  }
+
   const visible = visibleLinks();
   const step = { ArrowDown: 1, ArrowUp: -1 }[key];
   if (visible.length === 0 || (!step && key !== 'Enter') || document.querySelector('dialog[open], :popover-open')) {
@@ -856,10 +933,10 @@ saveBookmark.addEventListener('click', event => {
   event.preventDefault();
   showError(bookmarkDialog, 'Clicking it here isn\'t enough: drag it onto the bookmarks bar.');
 });
-byId('show-bookmark').addEventListener('click', () => {
+function showBookmark() {
   showError(bookmarkDialog, null);
   bookmarkDialog.showModal();
-});
+}
 
 function openSharedPage() {
   const page = new URLSearchParams(location.hash.slice(1));
@@ -870,6 +947,7 @@ function openSharedPage() {
   history.replaceState(null, '', location.pathname);
   document.querySelector('dialog[open]')?.close();
   if (page.has('group')) {
+    section = `group-${page.get('group')}`;
     openGroup(Number(page.get('group')));
     return;
   }
@@ -884,7 +962,7 @@ function openSharedPage() {
   }
 }
 
-byId('turn-off').addEventListener('click', () => askToConfirm({
+const turnOff = () => askToConfirm({
   title: 'Turn off Piccino?',
   text: 'Short names will stop working until you open it again.',
   button: 'Turn off',
@@ -895,12 +973,11 @@ byId('turn-off').addEventListener('click', () => askToConfirm({
     deleteDialog.querySelector('.actions').hidden = true;
     window.close();
   }
-}));
+});
 
 function renderTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
   const button = byId('theme-toggle');
-  button.replaceChildren(icon(dark ? 'sun' : 'moon'));
   button.title = button.ariaLabel = dark ? 'Light theme' : 'Dark theme';
 }
 
@@ -910,6 +987,8 @@ byId('theme-toggle').addEventListener('click', () => {
   localStorage.setItem('theme', root.dataset.theme);
   renderTheme();
 });
+
+matchMedia('(min-width: 960px)').addEventListener('change', () => sidebar.hidePopover());
 
 document.querySelectorAll('.host').forEach(host => { host.textContent = `${location.host}/`; });
 addEventListener('scroll', event => {

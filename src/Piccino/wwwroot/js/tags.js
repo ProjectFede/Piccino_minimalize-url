@@ -1,4 +1,4 @@
-import { element, icon } from './dom.js';
+import { element, icon, tagDot } from './dom.js';
 
 const colors = [
   { value: 'blue', label: 'Blue' },
@@ -26,10 +26,6 @@ export function colorPicker(name, selected, onChange = () => {}) {
         'data-key': `${name}-${value}`,
         onchange: () => onChange(value)
       }))));
-}
-
-export function tagDot(color) {
-  return element('span', { class: `dot ${color}` });
 }
 
 export function tagItems(tags, chosenId, onChoose, onManage) {
