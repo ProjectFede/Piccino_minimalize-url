@@ -23,7 +23,8 @@ public class BackupService(PiccinoDbContext db)
                 l.Code, l.TargetUrl, l.Title, l.CreatedAt, l.ExpiresAt, l.ClickLimit, l.ClickCount, l.Tag?.Name,
                 [.. l.DailyClicks.OrderBy(c => c.Date).Select(c => new DailyClicksResponse(c.Date, c.Count))],
                 l.AcceptsExtra))],
-            [.. groups.Select(g => new BackupGroup(g.Name, [.. g.Links.OrderBy(l => l.Id).Select(l => l.Code)]))]);
+            [.. groups.Select(g => new BackupGroup(g.Name, [.. g.Links.OrderBy(l => l.Id).Select(l => l.Code)]))],
+            [.. links.Where(l => l.PinOrder is not null).OrderBy(l => l.PinOrder).Select(l => l.Code)]);
     }
 
     public async Task<ImportResult> RestoreAsync(Backup backup)
@@ -42,7 +43,8 @@ public class BackupService(PiccinoDbContext db)
 
         var links = await db.ShortLinks.ToDictionaryAsync(l => l.Code, StringComparer.OrdinalIgnoreCase);
         var groups = await db.Groups.Select(g => g.Name).ToHashSetAsync(StringComparer.OrdinalIgnoreCase);
-        var added = 0;
+        var pinned = links.Values.Where(l => l.PinOrder is not null).ToList();
+        var added = new HashSet<ShortLink>();
         foreach (var saved in backup.Links)
         {
             var link = new ShortLink
@@ -64,8 +66,18 @@ public class BackupService(PiccinoDbContext db)
             {
                 db.ShortLinks.Add(link);
                 await db.SaveChangesAsync();
-                added++;
+                added.Add(link);
             }
+        }
+
+        var order = pinned.Max(l => l.PinOrder) ?? -1;
+        foreach (var link in (backup.Pinned ?? [])
+            .Select(code => added.FirstOrDefault(l => l.Code.Equals(code, StringComparison.OrdinalIgnoreCase)))
+            .OfType<ShortLink>()
+            .Distinct()
+            .Take(PinLinksRequest.MaxLinks - pinned.Count))
+        {
+            link.PinOrder = ++order;
         }
 
         foreach (var saved in backup.Groups)
@@ -82,6 +94,6 @@ public class BackupService(PiccinoDbContext db)
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        return new(added, backup.Links.Length - added);
+        return new(added.Count, backup.Links.Length - added.Count);
     }
 }

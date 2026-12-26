@@ -131,6 +131,26 @@ public class LinkService(PiccinoDbContext db)
         return SaveResult.Saved;
     }
 
+    public async Task<SaveResult> PinAsync(int[] ids)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var links = await db.ShortLinks.Where(l => l.PinOrder != null || ids.Contains(l.Id)).ToListAsync();
+        if (ids.Except(links.Select(l => l.Id)).Any())
+        {
+            return SaveResult.UnknownLink;
+        }
+
+        foreach (var link in links)
+        {
+            var order = Array.IndexOf(ids, link.Id);
+            link.PinOrder = order < 0 ? null : order;
+        }
+
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return SaveResult.Saved;
+    }
+
     public async Task<ClickResult> RegisterClickAsync(string code, string extra = "")
     {
         if (GoesToParent(extra))

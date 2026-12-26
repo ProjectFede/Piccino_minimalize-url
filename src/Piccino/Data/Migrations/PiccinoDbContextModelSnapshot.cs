@@ -95,6 +95,9 @@ namespace Piccino.Data.Migrations
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("PinOrder")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("TagId")
                         .HasColumnType("INTEGER");
 

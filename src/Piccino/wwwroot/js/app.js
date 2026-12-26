@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, totals
+  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
 import { navItem } from './sidebar.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
@@ -69,6 +69,7 @@ let bookmarks = [];
 let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
 let menuButton = null;
+let draggedCard = null;
 
 const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
 const currentGroup = () => groups.find(group => section === `group-${group.id}`);
@@ -204,10 +205,15 @@ function renderTags() {
   byId('new-tag-color').replaceChildren(colorPicker('color', unusedColor(tags)));
 }
 
-function renderMostUsed() {
-  const used = mostUsed(links, 5);
-  byId('most-used').hidden = used.length === 0 || section !== 'all' || Boolean(search);
-  byId('most-used').replaceChildren(...used.map(quickLink));
+function renderPinned() {
+  const pinned = pinnedLinks(links);
+  const suggested = mostUsed(links, 5);
+  const isHome = section === 'all' && !search;
+  byId('pinned').hidden = !isHome || pinned.length === 0;
+  byId('pinned').replaceChildren(...pinned.map(quickLink));
+  byId('pin-tip').hidden = !isHome || pinned.length > 0 || suggested.length === 0 || localStorage.getItem('pin-tip') === 'done';
+  byId('pin-tip-links').textContent = suggested.map(link => `/${link.code}`).join('  ');
+  byId('pin-suggested-label').textContent = `Pin ${linkCount(suggested.length)}`;
 }
 
 function renderGroups() {
@@ -234,7 +240,7 @@ function render() {
     ?? [...links].sort(sort.compare)[0];
 
   renderSidebar();
-  renderMostUsed();
+  renderPinned();
   renderListHead(visible);
   renderBulk(visible);
   renderSection();
@@ -266,14 +272,14 @@ function render() {
   detail.hidden = !selected;
   detail.replaceChildren(...(selected ? linkDetail(selected, groups.filter(group => group.linkIds.includes(selected.id)), {
     onCopy: () => copy(selected),
-    onEdit: field => showEdit(selected, field),
-    onTag: button => chooseTag(button, selected),
-    onGroup: button => chooseGroup(button, [selected.id]),
-    onQr: () => showQr(selected),
-    onDelete: () => showDelete(selected),
-    onToggleExtra: () => toggleExtra(selected),
-    onToggleLimit: () => toggle(selected, 'clickLimit', 'Click limit removed'),
-    onToggleExpiry: () => toggle(selected, 'expiresAt', 'Expiry date removed')
+    onPin: () => togglePin(selected),
+    onEdit: () => showEdit(selected),
+    onReactivate: () => reactivate(selected),
+    onMore: button => showMenu(button, [
+      { label: 'Show QR code', icon: 'qr', run: () => showQr(selected) },
+      { label: 'Add to group', icon: 'plus', run: () => chooseGroup(button, [selected.id]) },
+      { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(selected) }
+    ])
   }) : []));
   detail.scrollTop = detailScroll;
 
@@ -382,6 +388,8 @@ function openEditDialog(link, focus) {
   fields.title.value = link.title;
   fields.clickLimit.value = link.clickLimit ?? '';
   fields.expiresAt.value = link.expiresAt ? localDateTime(link.expiresAt) : '';
+  fields.acceptsExtra.checked = link.acceptsExtra;
+  byId('edit-extra-note').textContent = `/${link.code}/page opens a page inside the address`;
   renderTagPickers();
   showError(editForm, null);
   editDialog.showModal();
@@ -597,19 +605,6 @@ function showBulkDelete() {
   });
 }
 
-function chooseTag(button, link) {
-  const change = async id => {
-    try {
-      await api.changeTag([link.id], id);
-      await refresh();
-      showToast(id === null ? `Tag removed from /${link.code}` : `Tag of /${link.code} changed`);
-    } catch (error) {
-      showToast(error.message, true);
-    }
-  };
-  showMenu(button, tagItems(tags, link.tag?.id ?? null, change, () => showTags(change)));
-}
-
 function stopSelecting() {
   isSelecting = false;
   checkedIds.clear();
@@ -620,29 +615,36 @@ function changeCheckedTag(id) {
   return runBulk(() => api.changeTag(ids, id), `Tag changed on ${linkCount(ids.length)}`);
 }
 
-async function toggle(link, field, message) {
-  if (link[field] === null) {
-    showEdit(link, field);
-    return;
-  }
-
+async function reactivate(link) {
+  const field = isPastExpiry(link) ? 'expiresAt' : 'clickLimit';
   try {
     await api.updateLink(link.id, { ...link, tagId: link.tag?.id, [field]: null });
     await refresh();
-    showToast(message);
+    showToast(field === 'expiresAt' ? 'Expiry date removed' : 'Click limit removed');
   } catch (error) {
     showToast(error.message, true);
   }
 }
 
-async function toggleExtra(link) {
+async function savePinned(ids, message) {
   try {
-    await api.updateLink(link.id, { ...link, tagId: link.tag?.id, acceptsExtra: !link.acceptsExtra });
+    await api.pinLinks(ids);
+    localStorage.setItem('pin-tip', 'done');
     await refresh();
-    showToast(link.acceptsExtra ? `/${link.code} no longer accepts an extra part` : `/${link.code} accepts an extra part`);
+    if (message) {
+      showToast(message);
+    }
   } catch (error) {
+    render();
     showToast(error.message, true);
   }
+}
+
+function togglePin(link) {
+  const ids = pinnedLinks(links).map(item => item.id);
+  return ids.includes(link.id)
+    ? savePinned(ids.filter(id => id !== link.id), `/${link.code} unpinned`)
+    : savePinned([...ids, link.id], `/${link.code} pinned`);
 }
 
 async function submit(container, button, action) {
@@ -930,7 +932,7 @@ editForm.addEventListener('submit', event => {
       tagId: editTagId,
       clickLimit: fields.clickLimit.value ? Number(fields.clickLimit.value) : null,
       expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
-      acceptsExtra: openLink.acceptsExtra
+      acceptsExtra: fields.acceptsExtra.checked
     };
     const link = await api.updateLink(openLink.id, values);
     selectedId = link.id;
@@ -1031,6 +1033,67 @@ byId('backup-file').addEventListener('change', async event => {
 
 byId('qr-download').addEventListener('click', () => submit(qrDialog, null, async () =>
   download(await toPng(qrImage), `piccino-${openLink.code}.png`)));
+
+byId('pin-suggested').addEventListener('click', () => {
+  const suggested = mostUsed(links, 5);
+  savePinned(suggested.map(link => link.id), `${linkCount(suggested.length)} pinned. Drag them to change the order.`);
+});
+
+byId('skip-pins').addEventListener('click', () => {
+  localStorage.setItem('pin-tip', 'done');
+  render();
+  commandText.focus();
+});
+
+const cardIds = () => [...byId('pinned').children].map(card => Number(card.dataset.id));
+
+byId('pinned').addEventListener('dragstart', event => {
+  draggedCard = event.target.closest('.quick');
+  draggedCard.classList.add('dragged');
+});
+
+byId('pinned').addEventListener('dragover', event => {
+  const card = event.target.closest('.quick');
+  if (!draggedCard) {
+    return;
+  }
+  event.preventDefault();
+  if (card && card !== draggedCard) {
+    const cards = [...byId('pinned').children];
+    card[cards.indexOf(draggedCard) < cards.indexOf(card) ? 'after' : 'before'](draggedCard);
+  }
+});
+
+byId('pinned').addEventListener('drop', event => {
+  if (draggedCard) {
+    event.preventDefault();
+    draggedCard = null;
+    savePinned(cardIds());
+  }
+});
+
+byId('pinned').addEventListener('dragend', () => {
+  if (draggedCard) {
+    draggedCard = null;
+    render();
+  }
+});
+
+byId('pinned').addEventListener('keydown', event => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step || !event.ctrlKey) {
+    return;
+  }
+  event.preventDefault();
+  const ids = cardIds();
+  const id = Number(event.target.closest('.quick').dataset.id);
+  const index = ids.indexOf(id);
+  if (ids[index + step] !== undefined) {
+    ids.splice(index, 1);
+    ids.splice(index + step, 0, id);
+    savePinned(ids, `Moved to position ${index + step + 1}`);
+  }
+});
 
 byId('manage-groups').addEventListener('click', () => showGroups());
 

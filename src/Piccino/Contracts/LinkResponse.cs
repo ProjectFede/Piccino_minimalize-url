@@ -20,6 +20,7 @@ public record LinkResponse(
     int ClickCount,
     bool IsActive,
     bool AcceptsExtra,
+    int? PinOrder,
     TagResponse? Tag,
     IReadOnlyList<DailyClicksResponse> DailyClicks)
 {
@@ -35,6 +36,7 @@ public record LinkResponse(
         (link.ExpiresAt is null || link.ExpiresAt > DateTime.UtcNow)
             && (link.ClickLimit is null || link.ClickCount < link.ClickLimit),
         link.AcceptsExtra,
+        link.PinOrder,
         link.Tag is null ? null : TagResponse.From(link.Tag),
         [.. link.DailyClicks.OrderBy(c => c.Date).Select(c => new DailyClicksResponse(c.Date, c.Count))]);
 }
