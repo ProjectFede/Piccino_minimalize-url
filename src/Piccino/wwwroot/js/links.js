@@ -226,7 +226,10 @@ export function linkRow(link, { selected, selecting, checked, onSelect, onCheck 
     },
       element('span', { class: 'title' }, title),
       url ? element('span', { class: 'url' }, url) : null),
-    element('span', { class: 'link-tag', title: link.tag?.name }, link.tag?.name ?? ''),
+    element('span', { class: 'link-tag', title: link.tag?.name },
+      link.tag
+        ? element('span', { class: 'link-tag-name' }, link.tag.name, element('span', { class: `tag-bar ${link.tag.color}` }))
+        : null),
     element('span', { class: 'link-last', title: link.isActive ? last.title : endReason(link) },
       link.isActive ? last.text : isPastExpiry(link) ? 'Expired' : 'Used up'),
     element('span', { class: 'link-clicks' }, link.clickCount ? clicks(link.clickCount) : 'No clicks'));

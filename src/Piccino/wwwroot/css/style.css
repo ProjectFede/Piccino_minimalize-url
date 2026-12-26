@@ -1263,6 +1263,23 @@ dialog .error {
   max-width: 110px;
 }
 
+.link-tag-name {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 2px;
+}
+
 .link-clicks {
   font-weight: 600;
   text-align: right;
