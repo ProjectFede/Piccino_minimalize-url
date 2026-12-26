@@ -74,6 +74,9 @@ namespace Piccino.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AcceptsExtra")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ClickCount")
                         .HasColumnType("INTEGER");
 

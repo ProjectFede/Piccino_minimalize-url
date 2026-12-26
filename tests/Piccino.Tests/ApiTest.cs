@@ -38,6 +38,13 @@ public class PiccinoFactory : WebApplicationFactory<Program>
 
     public HttpClient CreateApiClient() => CreateClient(new() { AllowAutoRedirect = false });
 
+    public HttpClient CreateKestrelClient()
+    {
+        UseKestrel(0);
+        StartServer();
+        return new(new SocketsHttpHandler { AllowAutoRedirect = false }) { BaseAddress = ClientOptions.BaseAddress };
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
@@ -58,7 +65,8 @@ public abstract class ApiTest : IDisposable
 
     private readonly PiccinoFactory _factory = new();
 
-    protected ApiTest() => Client = _factory.CreateApiClient();
+    protected ApiTest(bool useKestrel = false) =>
+        Client = useKestrel ? _factory.CreateKestrelClient() : _factory.CreateApiClient();
 
     protected HttpClient Client { get; }
 
@@ -74,7 +82,8 @@ public abstract class ApiTest : IDisposable
         string? title = null,
         int? tagId = null,
         DateTime? expiresAt = null,
-        int? clickLimit = null) => new(url, code, title, tagId, expiresAt, clickLimit);
+        int? clickLimit = null,
+        bool acceptsExtra = false) => new(url, code, title, tagId, expiresAt, clickLimit, acceptsExtra);
 
     protected Task<HttpResponseMessage> PostAsync(LinkRequest request) =>
         Client.PostAsJsonAsync("/api/links", request, Json);

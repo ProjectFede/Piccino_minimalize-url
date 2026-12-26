@@ -9,7 +9,8 @@ public partial record LinkRequest(
     string? Title,
     int? TagId,
     DateTime? ExpiresAt,
-    int? ClickLimit) : IValidatableObject
+    int? ClickLimit,
+    bool AcceptsExtra = false) : IValidatableObject
 {
     public static readonly string[] ReservedCodes = ["api", "openapi", "scalar"];
 

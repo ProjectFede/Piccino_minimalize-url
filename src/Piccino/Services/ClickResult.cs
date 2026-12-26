@@ -4,7 +4,9 @@ public enum ClickOutcome
 {
     Registered,
     NotFound,
-    Expired
+    Expired,
+    ExtraNotAccepted,
+    InvalidExtra
 }
 
 public record ClickResult(ClickOutcome Outcome, string? TargetUrl = null);

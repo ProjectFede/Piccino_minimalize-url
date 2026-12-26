@@ -16,7 +16,7 @@ public class BackupTests : ApiTest
     {
         var expiresAt = DateTime.UtcNow.AddDays(10);
         var work = await CreateTagAsync("work", TagColor.Pink);
-        var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5));
+        var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5, acceptsExtra: true));
         var b = await CreateAsync(Request("b"));
         await CreateGroupAsync("morning", a.Id, b.Id);
         await Client.GetAsync("/a");
@@ -69,6 +69,7 @@ public class BackupTests : ApiTest
         Assert.Equal(new ImportResult(1, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
         var group = Assert.Single((await Client.GetFromJsonAsync<GroupResponse[]>("/api/groups"))!);
         Assert.Equal("morning", group.Name);
+        Assert.False((await GetAsync(group.LinkIds[0])).AcceptsExtra);
         Assert.Single(group.LinkIds);
     }
 }
