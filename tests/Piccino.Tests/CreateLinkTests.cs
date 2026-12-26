@@ -138,4 +138,31 @@ public class CreateLinkTests : ApiTest
         Assert.Equal(19, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         Assert.Equal(["same"], await GetCodesAsync());
     }
+
+    [Theory]
+    [InlineData("https://www.figma.com/files/redesign", "figma", "Figma")]
+    [InlineData("https://it.wikipedia.org/wiki/Link", "wikipedia", "Wikipedia")]
+    [InlineData("http://192.168.1.1/admin", "192-168-1-1", "192.168.1.1")]
+    [InlineData("https://caf%C3%A9.example", "xn--caf-dma", "café.example")]
+    public async Task Suggests_a_name_and_a_title(string url, string code, string title)
+    {
+        var suggestion = await Client.GetFromJsonAsync<LinkSuggestion>(
+            $"/api/links/suggestion?url={Uri.EscapeDataString(Uri.UnescapeDataString(url))}");
+
+        Assert.Equal(new(code, title), suggestion);
+        Assert.Empty(await GetCodesAsync());
+    }
+
+    [Fact]
+    public async Task Suggests_a_free_name_only_for_valid_addresses()
+    {
+        await CreateAsync(Request("figma"));
+        await CreateGroupAsync("figma-2");
+
+        var suggestion = await Client.GetFromJsonAsync<LinkSuggestion>("/api/links/suggestion?url=https://figma.com");
+
+        Assert.Equal("figma-3", suggestion!.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.GetAsync("/api/links/suggestion?url=javascript:alert(1)")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client.GetAsync("/api/links/suggestion")).StatusCode);
+    }
 }

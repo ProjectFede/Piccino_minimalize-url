@@ -47,6 +47,16 @@ public class LinkService(PiccinoDbContext db)
 
     public Task<ShortLink?> FindAsync(int id) => LinksWithDetails().SingleOrDefaultAsync(l => l.Id == id);
 
+    public async Task<LinkSuggestion> SuggestAsync(string url)
+    {
+        var uri = new Uri(url);
+        var name = SuggestNames(uri)[0];
+        var title = uri.HostNameType == UriHostNameType.Dns && !name.StartsWith("xn--")
+            ? char.ToUpperInvariant(name[0]) + name[1..]
+            : uri.Host;
+        return new(await GenerateCodeAsync(url), title);
+    }
+
     public async Task<(SaveResult Result, ShortLink Link)> CreateAsync(LinkRequest request)
     {
         var link = new ShortLink
