@@ -356,6 +356,11 @@ body {
 
 .list-head .button {
   min-height: 36px;
+  margin-left: auto;
+}
+
+.list-head .plain {
+  margin-left: -8px;
 }
 
 h1, h2, h3, p, ul, dl, dd {
@@ -473,13 +478,12 @@ a.button {
   stroke-width: 4;
 }
 
-.create {
+.command {
   --focus: var(--ink);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px 180px auto;
-  align-items: end;
-  gap: 11px 18px;
-  padding: 16px 20px;
+  position: relative;
+  z-index: 3;
+  flex: none;
+  padding: 14px 16px;
   background: var(--accent);
   border: 2px solid var(--line);
   border-radius: 13px;
@@ -487,16 +491,193 @@ a.button {
   color: var(--ink);
 }
 
-.create :focus-visible {
+.command :focus-visible {
   outline-color: var(--ink);
 }
 
-.create .button {
+.command-line {
+  display: flex;
+  gap: 14px;
+}
+
+.command-line .button {
+  min-height: 50px;
+}
+
+.command-input {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 50px;
+  padding: 0 14px;
+  background: var(--field);
+  border: 2px solid var(--line);
+  border-radius: 9px;
+  cursor: text;
+}
+
+.command-input:focus-within, .used .command-input {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.command-input .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.command-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 19px;
+  text-overflow: ellipsis;
+}
+
+.command-input .plain {
+  padding: 6px;
+}
+
+.command-input .plain .icon {
+  width: 18px;
+  height: 18px;
+}
+
+kbd {
+  padding: 1px 7px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.command-fields {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr) 150px auto;
+  align-items: end;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.command-fields .field {
+  gap: 5px;
+}
+
+.command-fields .input:not(:focus, [aria-expanded="true"]) {
+  box-shadow: none;
+}
+
+.command-fields .button {
   min-height: 42px;
 }
 
-.create .error {
+#command-code {
+  font-weight: 700;
+}
+
+.command-note, .command-fields .error {
   grid-column: 1 / -1;
+  margin-top: -3px;
+}
+
+.command-note {
+  font-weight: 600;
+}
+
+.command-note:has(+ .error:not([hidden])) {
+  display: none;
+}
+
+.results {
+  position: absolute;
+  top: 74px;
+  left: 14px;
+  right: 132px;
+  overflow: hidden;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 6px 6px 0 var(--line);
+  color: var(--text);
+}
+
+.results.closed {
+  display: none;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 54px;
+  padding: 0 14px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  text-align: left;
+  text-decoration: none;
+}
+
+.result strong {
+  font-weight: 600;
+}
+
+.result.active {
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.result .code {
+  justify-self: start;
+}
+
+.result.active .code {
+  background: #ffffff;
+}
+
+.result-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-text strong {
+  margin-right: 5px;
+}
+
+.results-foot {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 9px 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.results-tip, #show-all {
+  margin-left: auto;
+}
+
+.results-tip:empty {
+  display: none;
+}
+
+#show-all {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .field {
@@ -530,7 +711,7 @@ a.button {
   outline: 0;
 }
 
-.prefixed, .search {
+.prefixed {
   display: flex;
   align-items: center;
 }
@@ -590,25 +771,6 @@ dialog .error {
   justify-self: stretch;
 }
 
-.paste {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: 100%;
-  margin-right: -13px;
-  padding: 0 13px;
-  background: none;
-  border: 0;
-  border-left: 2px solid var(--line);
-  border-radius: 0 7px 7px 0;
-  font-weight: 600;
-}
-
-.paste:hover {
-  background: var(--accent);
-}
-
 .most-used {
   display: flex;
   flex-wrap: wrap;
@@ -616,10 +778,6 @@ dialog .error {
   gap: 10px;
   height: 31px;
   overflow: hidden;
-}
-
-.optional {
-  font-weight: 500;
 }
 
 .toolbar {
@@ -716,16 +874,6 @@ dialog .error {
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding-top: 16px;
   border-top: 2px solid var(--line);
-}
-
-.search {
-  flex: 0 1 260px;
-  gap: 9px;
-  height: 36px;
-  margin-left: auto;
-  background: var(--card);
-  color: var(--text);
-  color-scheme: inherit;
 }
 
 .content {
@@ -1455,8 +1603,8 @@ h3 {
     gap: 20px;
   }
 
-  .create {
-    grid-template-columns: minmax(0, 1fr) 250px 170px auto;
+  .command-fields {
+    grid-template-columns: 190px minmax(0, 1fr) 150px auto;
   }
 
   .detail-actions {
@@ -1470,12 +1618,12 @@ h3 {
 }
 
 @container main (max-width: 852px) {
-  .create {
-    grid-template-columns: minmax(0, 1fr) 190px auto;
+  .command-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .create .field:first-child {
-    grid-column: 1 / -1;
+  .results {
+    right: 14px;
   }
 
   .bulk {
@@ -1484,17 +1632,12 @@ h3 {
 }
 
 @container main (max-width: 684px) {
-  .create {
-    grid-template-columns: minmax(0, 1fr);
+  .result {
+    grid-template-columns: fit-content(150px) minmax(0, 1fr) auto;
   }
 
-  .search {
-    order: 1;
-    flex: 1 1 100%;
-  }
-
-  .list-head .button {
-    margin-left: auto;
+  .keys {
+    display: none;
   }
 
   .link {
@@ -1534,6 +1677,14 @@ h3 {
 }
 
 @container main (max-width: 420px) {
+  .command-line .button span {
+    display: none;
+  }
+
+  .command-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .link-tag {
     display: none;
   }

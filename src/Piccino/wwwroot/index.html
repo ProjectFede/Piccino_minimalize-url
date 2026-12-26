@@ -73,33 +73,53 @@
         <strong>Piccino</strong>
       </div>
 
-      <form class="create" id="create-form" novalidate>
-        <div class="field">
-          <label for="create-url">Address to open</label>
-          <div class="box input prefixed">
-            <input id="create-url" name="targetUrl" type="url" autocomplete="off" placeholder="https://">
-            <button type="button" class="paste" id="paste-url">
-              <svg class="icon" aria-hidden="true"><use href="#icon-paste"></use></svg>
-              Paste
-            </button>
+      <form class="command" id="command" role="search" novalidate>
+        <div class="command-line">
+          <label class="command-input">
+            <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <input id="command-text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Find a link or paste an address" role="combobox" aria-controls="result-list" aria-expanded="false" aria-autocomplete="list">
+            <kbd id="command-key">/</kbd>
+            <button type="button" class="plain" id="command-clear" aria-label="Clear" title="Clear" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
+          </label>
+          <button type="button" class="box button dark" id="new-link" aria-label="New link">
+            <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            <span>New link</span>
+          </button>
+          <button type="button" class="box button dark" id="paste-address" aria-label="Paste" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-paste"></use></svg>
+            <span>Paste</span>
+          </button>
+        </div>
+        <div class="command-fields" id="command-fields" hidden>
+          <div class="field">
+            <label for="command-code">Short name</label>
+            <input class="box input" id="command-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" placeholder="e.g. figma">
+          </div>
+          <div class="field">
+            <label for="command-title">Title</label>
+            <input class="box input" id="command-title" autocomplete="off" maxlength="200" placeholder="Filled in from the address">
+          </div>
+          <div class="field">
+            <span class="label" id="create-tag-label">Tag</span>
+            <button type="button" class="box input picker" id="create-tag" aria-labelledby="create-tag-label create-tag" aria-haspopup="menu" aria-expanded="false"></button>
+          </div>
+          <button type="submit" class="box button dark">
+            <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            Save link
+          </button>
+          <p class="command-note" id="command-note" role="status"></p>
+          <p class="error box" role="alert" hidden></p>
+        </div>
+        <div class="results" id="results" hidden>
+          <div role="listbox" id="result-list" aria-label="Results"></div>
+          <div class="results-foot">
+            <span class="keys"><kbd>Enter</kbd> open</span>
+            <span class="keys"><kbd>↑ ↓</kbd> choose</span>
+            <span class="keys"><kbd>Ctrl C</kbd> copy</span>
+            <span class="results-tip" id="results-tip"></span>
+            <button type="button" id="show-all" hidden></button>
           </div>
         </div>
-        <div class="field">
-          <label for="create-code">Short name <span class="optional">(optional)</span></label>
-          <label class="box input prefixed" for="create-code">
-            <span class="host" aria-hidden="true"></span>
-            <input id="create-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30">
-          </label>
-        </div>
-        <div class="field">
-          <span class="label" id="create-tag-label">Tag</span>
-          <button type="button" class="box input picker" id="create-tag" aria-labelledby="create-tag-label create-tag" aria-haspopup="menu" aria-expanded="false"></button>
-        </div>
-        <button class="box button dark" type="submit">
-          <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-          Create link
-        </button>
-        <p class="error box" role="alert" hidden></p>
       </form>
 
       <section class="view" id="list-view">
@@ -109,10 +129,7 @@
           <div class="list-head">
             <h2 id="list-title"></h2>
             <span class="muted" id="list-count"></span>
-            <label class="box input search">
-              <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
-              <input id="search" type="search" placeholder="Search links" aria-label="Search links">
-            </label>
+            <button type="button" class="plain" id="clear-search" aria-label="Show all links" title="Show all links" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
             <button type="button" class="box button" id="sort" aria-haspopup="menu" aria-expanded="false"></button>
           </div>
           <div class="bulk" id="bulk" role="group" aria-label="Selected links" hidden>
@@ -203,7 +220,7 @@
       <p class="error box" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="box button" data-close>Cancel</button>
-        <button type="submit" class="box button accent" id="edit-submit"></button>
+        <button type="submit" class="box button accent">Save</button>
       </div>
     </form>
   </dialog>

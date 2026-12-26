@@ -19,6 +19,15 @@ public class LinksController(LinkService links) : ControllerBase
         return link is null ? NotFound() : LinkResponse.From(link);
     }
 
+    [HttpGet("suggestion")]
+    public async Task<ActionResult<LinkSuggestion>> Suggest(string? url) =>
+        LinkRequest.IsValidUrl(url)
+            ? await links.SuggestAsync(url!)
+            : Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid address",
+                detail: "Enter a valid address starting with http:// or https://.");
+
     [HttpGet("{id:int}/qr")]
     public async Task<IActionResult> GetQrCode(int id)
     {
