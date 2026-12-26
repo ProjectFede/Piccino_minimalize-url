@@ -72,6 +72,13 @@ public class LinksController(LinkService links) : ControllerBase
         return result == SaveResult.Saved ? NoContent() : SaveError(result);
     }
 
+    [HttpPut("pinned")]
+    public async Task<IActionResult> Pin(PinLinksRequest request)
+    {
+        var result = await links.PinAsync(request.Ids!);
+        return result == SaveResult.Saved ? NoContent() : SaveError(result);
+    }
+
     [HttpPut("{id:int}")]
     public async Task<ActionResult<LinkResponse>> Update(int id, LinkRequest request)
     {

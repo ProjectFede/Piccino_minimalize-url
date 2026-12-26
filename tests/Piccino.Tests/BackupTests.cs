@@ -19,6 +19,7 @@ public class BackupTests : ApiTest
         var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5, acceptsExtra: true));
         var b = await CreateAsync(Request("b"));
         await CreateGroupAsync("morning", a.Id, b.Id);
+        await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([b.Id, a.Id]));
         await Client.GetAsync("/a");
         var backup = await Client.GetStringAsync("/api/backup");
 
@@ -44,6 +45,36 @@ public class BackupTests : ApiTest
         Assert.Equal(new ImportResult(0, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
         Assert.Equal("https://example.com/new", (await GetAsync(link.Id)).TargetUrl);
         Assert.Equal(["c", "a"], await GetCodesAsync());
+    }
+
+    [Fact]
+    public async Task Restores_pinned_links_only_where_there_is_room()
+    {
+        var ids = new List<int>();
+        foreach (var code in new[] { "a", "b", "c", "d" })
+        {
+            ids.Add((await CreateAsync(Request(code))).Id);
+        }
+
+        await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([.. ids]));
+        var backup = await Client.GetStringAsync("/api/backup");
+
+        using var factory = new PiccinoFactory();
+        using var other = factory.CreateApiClient();
+        ids.Clear();
+        foreach (var code in new[] { "x", "y", "z", "b" })
+        {
+            var response = await other.PostAsJsonAsync("/api/links", Request(code), Json);
+            ids.Add((await response.Content.ReadFromJsonAsync<LinkResponse>(Json))!.Id);
+        }
+
+        await other.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([ids[2], ids[0], ids[1]]));
+        await RestoreAsync(other, backup);
+
+        var links = (await other.GetFromJsonAsync<LinkResponse[]>("/api/links", Json))!;
+        Assert.Equal(
+            ["z", "x", "y", "a", "c"],
+            links.Where(l => l.PinOrder is not null).OrderBy(l => l.PinOrder).Select(l => l.Code));
     }
 
     [Theory]

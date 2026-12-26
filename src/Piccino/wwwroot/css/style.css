@@ -878,7 +878,7 @@ dialog .error {
   justify-self: stretch;
 }
 
-.most-used {
+.pinned {
   flex: none;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -895,7 +895,7 @@ dialog .error {
   text-decoration: none;
 }
 
-.quick > * {
+.quick strong, .quick-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -906,8 +906,49 @@ dialog .error {
   letter-spacing: -0.4px;
 }
 
-.quick span {
+.quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quick-number {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quick-title {
   font-size: 14px;
+}
+
+.quick.ended strong {
+  text-decoration: line-through;
+}
+
+.quick.dragged {
+  opacity: 0.5;
+}
+
+.pin-tip {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 11px 16px;
+}
+
+.pin-tip .row-text {
+  flex: 1 1 200px;
+}
+
+.pin-tip .row-text .muted {
+  white-space: pre;
+}
+
+.pin-tip .button {
+  min-height: 36px;
 }
 
 .quick.blue { background: var(--tag-blue); }
@@ -1317,8 +1358,23 @@ dialog .error {
   scrollbar-width: thin;
 }
 
-.detail > .code {
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-head .code {
+  min-width: 0;
   font-size: 25px;
+}
+
+.detail-head .button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  box-shadow: none;
 }
 
 .detail-field {
@@ -1710,16 +1766,25 @@ h3 {
 }
 
 @container list (max-width: 596px) {
-  .most-used {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .pinned {
+    gap: 10px;
   }
 
-  .quick:nth-child(n + 5) {
-    display: none;
+  .quick {
+    height: 72px;
+    padding: 7px 10px;
+  }
+
+  .quick strong {
+    font-size: 19px;
   }
 }
 
 @container list (max-width: 520px) {
+  .pinned {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .links {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -1749,11 +1814,15 @@ h3 {
 }
 
 @container list (max-width: 420px) {
-  .most-used {
+  .pinned {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .quick:nth-child(n + 3), #list-count {
+  .quick:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  #list-count {
     display: none;
   }
 }

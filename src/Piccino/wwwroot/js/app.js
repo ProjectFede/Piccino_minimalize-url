@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, totals
+  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
 import { navItem } from './sidebar.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
@@ -69,6 +69,7 @@ let bookmarks = [];
 let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
 let menuButton = null;
+let draggedCard = null;
 
 const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
 const currentGroup = () => groups.find(group => section === `group-${group.id}`);
@@ -204,10 +205,15 @@ function renderTags() {
   byId('new-tag-color').replaceChildren(colorPicker('color', unusedColor(tags)));
 }
 
-function renderMostUsed() {
-  const used = mostUsed(links, 5);
-  byId('most-used').hidden = used.length === 0 || section !== 'all' || Boolean(search);
-  byId('most-used').replaceChildren(...used.map(quickLink));
+function renderPinned() {
+  const pinned = pinnedLinks(links);
+  const suggested = mostUsed(links, 5);
+  const isHome = section === 'all' && !search;
+  byId('pinned').hidden = !isHome || pinned.length === 0;
+  byId('pinned').replaceChildren(...pinned.map(quickLink));
+  byId('pin-tip').hidden = !isHome || pinned.length > 0 || suggested.length === 0 || localStorage.getItem('pin-tip') === 'done';
+  byId('pin-tip-links').textContent = suggested.map(link => `/${link.code}`).join('  ');
+  byId('pin-suggested-label').textContent = `Pin ${linkCount(suggested.length)}`;
 }
 
 function renderGroups() {
@@ -234,7 +240,7 @@ function render() {
     ?? [...links].sort(sort.compare)[0];
 
   renderSidebar();
-  renderMostUsed();
+  renderPinned();
   renderListHead(visible);
   renderBulk(visible);
   renderSection();
@@ -266,6 +272,7 @@ function render() {
   detail.hidden = !selected;
   detail.replaceChildren(...(selected ? linkDetail(selected, groups.filter(group => group.linkIds.includes(selected.id)), {
     onCopy: () => copy(selected),
+    onPin: () => togglePin(selected),
     onEdit: field => showEdit(selected, field),
     onTag: button => chooseTag(button, selected),
     onGroup: button => chooseGroup(button, [selected.id]),
@@ -633,6 +640,27 @@ async function toggle(link, field, message) {
   } catch (error) {
     showToast(error.message, true);
   }
+}
+
+async function savePinned(ids, message) {
+  try {
+    await api.pinLinks(ids);
+    localStorage.setItem('pin-tip', 'done');
+    await refresh();
+    if (message) {
+      showToast(message);
+    }
+  } catch (error) {
+    render();
+    showToast(error.message, true);
+  }
+}
+
+function togglePin(link) {
+  const ids = pinnedLinks(links).map(item => item.id);
+  return ids.includes(link.id)
+    ? savePinned(ids.filter(id => id !== link.id), `/${link.code} unpinned`)
+    : savePinned([...ids, link.id], `/${link.code} pinned`);
 }
 
 async function toggleExtra(link) {
@@ -1031,6 +1059,67 @@ byId('backup-file').addEventListener('change', async event => {
 
 byId('qr-download').addEventListener('click', () => submit(qrDialog, null, async () =>
   download(await toPng(qrImage), `piccino-${openLink.code}.png`)));
+
+byId('pin-suggested').addEventListener('click', () => {
+  const suggested = mostUsed(links, 5);
+  savePinned(suggested.map(link => link.id), `${linkCount(suggested.length)} pinned. Drag them to change the order.`);
+});
+
+byId('skip-pins').addEventListener('click', () => {
+  localStorage.setItem('pin-tip', 'done');
+  render();
+  commandText.focus();
+});
+
+const cardIds = () => [...byId('pinned').children].map(card => Number(card.dataset.id));
+
+byId('pinned').addEventListener('dragstart', event => {
+  draggedCard = event.target.closest('.quick');
+  draggedCard.classList.add('dragged');
+});
+
+byId('pinned').addEventListener('dragover', event => {
+  const card = event.target.closest('.quick');
+  if (!draggedCard) {
+    return;
+  }
+  event.preventDefault();
+  if (card && card !== draggedCard) {
+    const cards = [...byId('pinned').children];
+    card[cards.indexOf(draggedCard) < cards.indexOf(card) ? 'after' : 'before'](draggedCard);
+  }
+});
+
+byId('pinned').addEventListener('drop', event => {
+  if (draggedCard) {
+    event.preventDefault();
+    draggedCard = null;
+    savePinned(cardIds());
+  }
+});
+
+byId('pinned').addEventListener('dragend', () => {
+  if (draggedCard) {
+    draggedCard = null;
+    render();
+  }
+});
+
+byId('pinned').addEventListener('keydown', event => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step || !event.ctrlKey) {
+    return;
+  }
+  event.preventDefault();
+  const ids = cardIds();
+  const id = Number(event.target.closest('.quick').dataset.id);
+  const index = ids.indexOf(id);
+  if (ids[index + step] !== undefined) {
+    ids.splice(index, 1);
+    ids.splice(index + step, 0, id);
+    savePinned(ids, `Moved to position ${index + step + 1}`);
+  }
+});
 
 byId('manage-groups').addEventListener('click', () => showGroups());
 

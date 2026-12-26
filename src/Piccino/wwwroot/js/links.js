@@ -79,15 +79,27 @@ export function mostUsed(links, count) {
     .slice(0, count);
 }
 
-export function quickLink(link) {
+const isPinned = link => Number.isInteger(link.pinOrder);
+
+export function pinnedLinks(links) {
+  return links.filter(isPinned).sort((a, b) => a.pinOrder - b.pinOrder);
+}
+
+export function quickLink(link, index) {
   return element('a', {
-    class: `box quick ${link.tag?.color ?? ''}`,
+    class: `box quick ${link.tag?.color ?? ''}${link.isActive ? '' : ' ended'}`,
     href: `/${link.code}`,
     target: '_blank',
     rel: 'noreferrer',
-    title: `Open /${link.code}`,
-    'data-key': `quick-${link.id}`
-  }, element('strong', {}, `/${link.code}`), element('span', {}, names(link).title));
+    title: `Open /${link.code}. To move it, drag it or press Ctrl + ← →`,
+    'aria-keyshortcuts': 'Control+ArrowLeft Control+ArrowRight',
+    'data-key': `quick-${link.id}`,
+    'data-id': link.id
+  },
+    element('span', { class: 'quick-head' },
+      element('strong', {}, `/${link.code}`),
+      element('span', { class: 'quick-number', 'aria-hidden': 'true' }, String(index + 1))),
+    element('span', { class: 'quick-title' }, names(link).title));
 }
 
 export function linksToReview(links) {
@@ -279,7 +291,9 @@ export function linkDetail(link, groups, actions) {
   }
 
   return [
-    codeLink(link, true),
+    element('div', { class: 'detail-head' },
+      codeLink(link, true),
+      iconButton('pin', isPinned(link) ? 'Unpin' : 'Pin to the top', 'pin', actions.onPin, isPinned(link) ? 'accent' : '')),
     element('div', { class: 'detail-actions' },
       element('a', {
         class: 'box button accent',

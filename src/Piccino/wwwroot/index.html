@@ -35,6 +35,7 @@
     <symbol id="icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18" fill="currentColor"/></symbol>
     <symbol id="icon-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
     <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 7 4 4H6l4-4z"/></symbol>
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
   </svg>
 
@@ -127,7 +128,18 @@
       <section class="view" id="list-view">
         <div class="content">
           <div class="list-column">
-            <nav class="most-used" id="most-used" aria-label="Most used links" hidden></nav>
+            <nav class="pinned" id="pinned" aria-label="Pinned links" hidden></nav>
+            <div class="box pin-tip" id="pin-tip" hidden>
+              <div class="row-text">
+                <strong>Pin the links you open most</strong>
+                <span class="muted" id="pin-tip-links"></span>
+              </div>
+              <button type="button" class="box button" id="skip-pins">Not now</button>
+              <button type="button" class="box button accent" id="pin-suggested">
+                <svg class="icon" aria-hidden="true"><use href="#icon-pin"></use></svg>
+                <span id="pin-suggested-label"></span>
+              </button>
+            </div>
 
             <div class="toolbar">
               <div class="list-head">

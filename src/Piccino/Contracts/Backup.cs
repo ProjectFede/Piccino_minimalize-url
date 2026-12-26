@@ -3,7 +3,7 @@ using Piccino.Models;
 
 namespace Piccino.Contracts;
 
-public record Backup(BackupTag[] Tags, BackupLink[] Links, BackupGroup[] Groups);
+public record Backup(BackupTag[] Tags, BackupLink[] Links, BackupGroup[] Groups, string[]? Pinned = null);
 
 public record BackupTag(string Name, TagColor Color) : IValidatableObject
 {
