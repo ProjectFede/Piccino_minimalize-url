@@ -20,7 +20,6 @@
     <symbol id="icon-delete" viewBox="0 0 24 24"><path d="M4 6h16M9 6V4h6v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></symbol>
     <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3ZM12 10v4M12 17h.01"/></symbol>
     <symbol id="icon-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h2v2h-2ZM18 14h2M14 20h2M20 18v2h-1"/></symbol>
-    <symbol id="icon-desktop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
     <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="icon-sort" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></symbol>
     <symbol id="icon-select" viewBox="0 0 24 24"><path d="M13 5h8M13 12h8M13 19h8M3 17l2 2 4-4M3 7l2 2 4-4"/></symbol>
@@ -31,9 +30,7 @@
     <symbol id="icon-group" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5"/></symbol>
     <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
     <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></symbol>
-    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></symbol>
     <symbol id="icon-paste" viewBox="0 0 24 24"><path d="M9 4h6v3H9ZM15 5h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3"/></symbol>
-    <symbol id="icon-windows" viewBox="0 0 24 24"><path d="M4 4h6.5v6.5H4ZM13.5 4H20v6.5h-6.5ZM4 13.5h6.5V20H4ZM13.5 13.5H20V20h-6.5Z"/></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
     <symbol id="icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18" fill="currentColor"/></symbol>
     <symbol id="icon-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
@@ -58,7 +55,7 @@
         <div class="nav-list" id="nav-tags"></div>
       </div>
       <div class="nav-foot">
-        <button type="button" class="box button" id="open-settings" aria-haspopup="menu" aria-expanded="false">
+        <button type="button" class="box button" id="open-settings">
           <svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg>
           Settings
         </button>
@@ -189,6 +186,62 @@
           </div>
         </div>
         <div class="review" id="review"></div>
+      </section>
+
+      <section class="view" id="settings-view" hidden>
+        <div class="view-head">
+          <h2>Settings</h2>
+        </div>
+        <div class="settings">
+          <div class="settings-column">
+            <section class="box settings-card">
+              <h3>Open links faster</h3>
+              <div class="setting">
+                <div><strong>Save the page you are on</strong><span class="muted">Drag this button to your bookmarks bar. Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;B shows the bar.</span></div>
+                <a class="box button" id="save-bookmark" href="#"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>Save to Piccino</a>
+              </div>
+            </section>
+            <section class="box settings-card">
+              <h3>App</h3>
+              <div class="setting" id="startup-setting" hidden>
+                <div><strong>Start with Windows</strong><span class="muted">Short names work as soon as you sign in.</span></div>
+                <button type="button" class="switch" id="toggle-startup" role="switch" aria-checked="false" aria-label="Start with Windows"></button>
+              </div>
+              <div class="setting" id="desktop-setting" hidden>
+                <div><strong>Desktop icon</strong><span class="muted">Open Piccino from your desktop.</span></div>
+                <button type="button" class="box button" id="add-to-desktop" aria-label="Add to desktop">Add</button>
+              </div>
+              <div class="setting">
+                <div><strong>Stop Piccino</strong><span class="muted">Short names stop working until you open it again.</span></div>
+                <button type="button" class="box button danger" id="stop" aria-label="Stop Piccino"><svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>Stop</button>
+              </div>
+            </section>
+          </div>
+          <div class="settings-column">
+            <section class="box settings-card">
+              <h3>Your data</h3>
+              <dl class="totals" id="totals"></dl>
+              <div class="setting">
+                <div><strong>Backup file</strong><span class="muted">Restoring never overwrites your links.</span></div>
+                <div class="setting-actions">
+                  <button type="button" class="box button" id="save-backup" aria-label="Save a backup">Save</button>
+                  <button type="button" class="box button" id="restore-backup" aria-label="Restore a backup">Restore</button>
+                </div>
+              </div>
+              <div class="setting">
+                <div><strong>Browser bookmarks</strong><span class="muted">Choose which ones to import.</span></div>
+                <button type="button" class="box button" id="import-bookmarks" aria-label="Import bookmarks">Import</button>
+              </div>
+            </section>
+            <section class="box settings-card">
+              <h3>Look</h3>
+              <div class="setting">
+                <div><strong>Theme</strong><span class="muted">Follow the system, light or dark.</span></div>
+                <button type="button" class="box button" id="choose-theme" aria-haspopup="menu" aria-expanded="false"></button>
+              </div>
+            </section>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -324,41 +377,8 @@
     <p class="error box" role="alert" hidden></p>
   </dialog>
 
-  <dialog class="box" id="summary-dialog" aria-labelledby="summary-title">
-    <div class="dialog-head">
-      <h2 id="summary-title">Summary</h2>
-      <button type="button" class="box button close" data-close aria-label="Close" title="Close">
-        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
-      </button>
-    </div>
-    <dl class="totals" id="summary-totals"></dl>
-    <h3>Most used in the last 30 days</h3>
-    <ul class="choices" id="summary-used"></ul>
-    <h3>Never opened</h3>
-    <ul class="choices" id="summary-unused"></ul>
-  </dialog>
-
   <input type="file" id="bookmarks-file" accept=".html,.htm" hidden>
   <input type="file" id="backup-file" accept=".json" hidden>
-
-  <dialog class="box" id="bookmark-dialog" aria-labelledby="bookmark-title">
-    <div class="dialog-head">
-      <h2 id="bookmark-title">Save to Piccino</h2>
-      <button type="button" class="box button close" data-close aria-label="Close" title="Close">
-        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
-      </button>
-    </div>
-    <p>A button for your browser: it creates a short link from the page you are viewing, without copying the address.</p>
-    <ol class="steps">
-      <li>In your browser, show the bookmarks bar with <strong>Ctrl + Shift + B</strong>.</li>
-      <li>
-        Drag this button onto the bar:
-        <a class="box button accent" id="save-bookmark" href="#"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>Save to Piccino</a>
-      </li>
-      <li>Open a site and click Piccino on the bar: it opens with the address and title already filled in.</li>
-    </ol>
-    <p class="error box" role="alert" hidden></p>
-  </dialog>
 
   <dialog class="box" id="qr-dialog" aria-labelledby="qr-title">
     <div class="dialog-head">

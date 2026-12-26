@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, summary
+  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
 import { navItem } from './sidebar.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
@@ -24,7 +24,6 @@ const addDialog = byId('add-dialog');
 const addForm = byId('add-form');
 const importDialog = byId('import-dialog');
 const importForm = byId('import-form');
-const summaryDialog = byId('summary-dialog');
 const deleteDialog = byId('delete-dialog');
 const qrDialog = byId('qr-dialog');
 const qrImage = byId('qr-image');
@@ -102,6 +101,7 @@ function renderSidebar() {
   byId('nav-main').replaceChildren(
     item('all', 'All links', links.length),
     item('review', 'To review', reviewCount, { warning: reviewCount > 0 }));
+  byId('open-settings').ariaCurrent = section === 'settings' ? 'page' : null;
   byId('nav-groups').replaceChildren(...groups.map(group =>
     item(`group-${group.id}`, `/${group.name}`, group.linkIds.length)));
   byId('nav-tags').replaceChildren(...tags.map(tag =>
@@ -117,12 +117,16 @@ function renderListHead(visible) {
 
 function renderSection() {
   const group = currentGroup();
-  byId('list-view').hidden = section === 'review' || Boolean(group);
+  byId('list-view').hidden = section === 'review' || section === 'settings' || Boolean(group);
   byId('review-view').hidden = section !== 'review';
   byId('group-view').hidden = !group;
+  byId('settings-view').hidden = section !== 'settings';
 
   if (section === 'review') {
     renderReview();
+  }
+  if (section === 'settings') {
+    renderSettings();
   }
   if (group) {
     byId('group-view').replaceChildren(...groupPage(group, links, {
@@ -146,6 +150,13 @@ function renderReview() {
   byId('review').replaceChildren(...(sections.length
     ? sections
     : [element('p', { class: 'box empty' }, 'Nothing to review. All your links work and you use them.')]));
+}
+
+function renderSettings() {
+  byId('totals').replaceChildren(...totals(links));
+  byId('startup-setting').hidden = !startup.isSupported;
+  byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
+  byId('desktop-setting').hidden = !canAddToDesktop;
 }
 
 function renderBulk(visible) {
@@ -282,7 +293,7 @@ async function refresh() {
     return;
   }
 
-  if (section !== 'review' && !currentTag() && !currentGroup()) {
+  if (section !== 'review' && section !== 'settings' && !currentTag() && !currentGroup()) {
     section = 'all';
   }
 
@@ -446,18 +457,6 @@ async function openGroup(id) {
   }
 }
 
-function showSummary() {
-  const { totals, used, unused } = summary(links, link => {
-    summaryDialog.close();
-    resetFilters();
-    select(link);
-  });
-  byId('summary-totals').replaceChildren(...totals);
-  byId('summary-used').replaceChildren(...used);
-  byId('summary-unused').replaceChildren(...unused);
-  summaryDialog.showModal();
-}
-
 function showImport() {
   bookmarks = [];
   importForm.hidden = true;
@@ -508,6 +507,7 @@ async function addToDesktop() {
   try {
     await api.createShortcut();
     canAddToDesktop = false;
+    renderSettings();
     showToast('Piccino icon added to the desktop');
   } catch (error) {
     showToast(error.message, true);
@@ -518,6 +518,7 @@ async function toggleStartup() {
   try {
     await api.startWithWindows(!startup.isEnabled);
     startup = await api.getStartup();
+    renderSettings();
     showToast(startup.isEnabled
       ? 'On: when you turn on your PC, Piccino starts by itself and short names work right away'
       : 'Off: when you turn on your PC, open Piccino yourself to use short names');
@@ -1018,18 +1019,17 @@ byId('qr-download').addEventListener('click', () => submit(qrDialog, null, async
 
 byId('manage-groups').addEventListener('click', () => showGroups());
 
-byId('open-settings').addEventListener('click', event => showMenu(event.currentTarget, [
-  { label: 'Summary', icon: 'chart', run: showSummary },
-  { label: 'Import bookmarks', icon: 'select', run: showImport },
-  { label: 'Save a backup', icon: 'download', run: saveBackup },
-  { label: 'Restore a backup', icon: 'upload', run: () => byId('backup-file').click() },
-  { label: 'Save to Piccino', icon: 'bookmark', run: showBookmark },
-  ...(canAddToDesktop ? [{ label: 'Add to desktop', icon: 'desktop', run: addToDesktop }] : []),
-  ...(startup.isSupported
-    ? [{ label: 'Start with Windows', icon: 'windows', checked: startup.isEnabled, run: toggleStartup }]
-    : []),
-  { label: 'Turn off Piccino', icon: 'power', className: 'delete', run: turnOff }
-]));
+byId('open-settings').addEventListener('click', () => openSection('settings'));
+
+byId('import-bookmarks').addEventListener('click', showImport);
+
+byId('save-backup').addEventListener('click', saveBackup);
+
+byId('restore-backup').addEventListener('click', () => byId('backup-file').click());
+
+byId('toggle-startup').addEventListener('click', toggleStartup);
+
+byId('add-to-desktop').addEventListener('click', addToDesktop);
 
 byId('delete-confirm').addEventListener('click', event => {
   submit(deleteDialog, event.currentTarget, confirmAction);
@@ -1167,17 +1167,12 @@ document.addEventListener('keydown', event => {
   document.querySelector('.link.selected').scrollIntoView({ block: 'nearest' });
 });
 
-const bookmarkDialog = byId('bookmark-dialog');
 const saveBookmark = byId('save-bookmark');
 saveBookmark.href = `javascript:void open('${location.origin}/%23url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank','noopener')`;
 saveBookmark.addEventListener('click', event => {
   event.preventDefault();
-  showError(bookmarkDialog, 'Clicking it here isn\'t enough: drag it onto the bookmarks bar.');
+  showToast('Clicking it here isn\'t enough: drag it onto the bookmarks bar.', true);
 });
-function showBookmark() {
-  showError(bookmarkDialog, null);
-  bookmarkDialog.showModal();
-}
 
 function openSharedPage() {
   const page = new URLSearchParams(location.hash.slice(1));
@@ -1203,31 +1198,51 @@ function openSharedPage() {
   }
 }
 
-const turnOff = () => askToConfirm({
-  title: 'Turn off Piccino?',
+byId('stop').addEventListener('click', () => askToConfirm({
+  title: 'Stop Piccino?',
   text: 'Short names will stop working until you open it again.',
-  button: 'Turn off',
+  button: 'Stop',
   run: async () => {
     await api.turnOff();
-    byId('delete-title').textContent = 'Piccino is off';
+    byId('delete-title').textContent = 'Piccino has stopped';
     byId('delete-text').textContent = 'You can close this window.';
     deleteDialog.querySelector('.actions').hidden = true;
     window.close();
   }
-});
+}));
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themes = [{ value: null, label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }];
+const currentTheme = () => themes.find(theme => theme.value === localStorage.getItem('theme'));
 
 function renderTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
   const button = byId('theme-toggle');
   button.title = button.ariaLabel = dark ? 'Light theme' : 'Dark theme';
+  byId('choose-theme').replaceChildren(icon('theme'), currentTheme().label);
+  byId('choose-theme').ariaLabel = `Theme: ${currentTheme().label}`;
 }
 
-byId('theme-toggle').addEventListener('click', () => {
-  const root = document.documentElement;
-  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('theme', root.dataset.theme);
+function changeTheme(value) {
+  if (value) {
+    localStorage.setItem('theme', value);
+  } else {
+    localStorage.removeItem('theme');
+  }
+  document.documentElement.dataset.theme = value ?? (systemDark.matches ? 'dark' : 'light');
   renderTheme();
-});
+}
+
+byId('theme-toggle').addEventListener('click', () =>
+  changeTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+byId('choose-theme').addEventListener('click', event => showMenu(event.currentTarget, themes.map(theme => ({
+  label: theme.label,
+  checked: theme === currentTheme(),
+  run: () => changeTheme(theme.value)
+}))));
+
+systemDark.addEventListener('change', () => changeTheme(localStorage.getItem('theme')));
 
 matchMedia('(min-width: 960px)').addEventListener('change', () => sidebar.hidePopover());
 
@@ -1249,5 +1264,5 @@ if (!matchMedia('(pointer: coarse)').matches) {
 }
 refresh().then(openSharedPage);
 addEventListener('hashchange', openSharedPage);
-api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; }, () => {});
-api.getStartup().then(value => { startup = value; }, () => {});
+api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; renderSettings(); }, () => {});
+api.getStartup().then(value => { startup = value; renderSettings(); }, () => {});
