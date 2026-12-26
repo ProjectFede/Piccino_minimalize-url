@@ -29,5 +29,6 @@ public class MigrationTests
         Assert.Equal([TagColor.Orange, TagColor.Pink, TagColor.Blue], colors);
         var link = await db.ShortLinks.Include(l => l.Tag).SingleAsync();
         Assert.Equal(("trains", 7, "travel"), (link.Code, link.ClickCount, link.Tag!.Name));
+        Assert.False(link.AcceptsExtra);
     }
 }

@@ -271,6 +271,7 @@ function render() {
     onGroup: button => chooseGroup(button, [selected.id]),
     onQr: () => showQr(selected),
     onDelete: () => showDelete(selected),
+    onToggleExtra: () => toggleExtra(selected),
     onToggleLimit: () => toggle(selected, 'clickLimit', 'Click limit removed'),
     onToggleExpiry: () => toggle(selected, 'expiresAt', 'Expiry date removed')
   }) : []));
@@ -355,7 +356,7 @@ function showMenu(button, items) {
 
 async function copy(link) {
   try {
-    await navigator.clipboard.writeText(`${location.origin}/${link.code}`);
+    await navigator.clipboard.writeText(`${location.origin}/${link.path ?? link.code}`);
     showToast(`Link /${link.code} copied`);
   } catch {
     showToast('Your browser doesn\'t allow copying the link.', true);
@@ -634,6 +635,16 @@ async function toggle(link, field, message) {
   }
 }
 
+async function toggleExtra(link) {
+  try {
+    await api.updateLink(link.id, { ...link, tagId: link.tag?.id, acceptsExtra: !link.acceptsExtra });
+    await refresh();
+    showToast(link.acceptsExtra ? `/${link.code} no longer accepts an extra part` : `/${link.code} accepts an extra part`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
 async function submit(container, button, action) {
   showError(container, null);
   if (button) {
@@ -679,7 +690,8 @@ function renderCommand() {
 function renderResults(mode) {
   const matches = mode === 'find' ? findMatches(commandText.value.trim(), links, groups) : [];
   const shown = matches.slice(0, 5);
-  const matchingLinks = matches.filter(match => match.groupId === undefined).length;
+  const matchingLinks = matches.filter(match => match.groupId === undefined && match.path === undefined).length;
+  const deeper = matches.find(match => match.acceptsExtra);
   activeResult = Math.min(activeResult, Math.max(0, shown.length - 1));
 
   byId('results').hidden = mode !== 'find';
@@ -691,7 +703,9 @@ function renderResults(mode) {
   } else {
     commandText.removeAttribute('aria-activedescendant');
   }
-  byId('results-tip').textContent = shown.length ? '' : 'Nothing found. Paste an address to save a new link.';
+  byId('results-tip').textContent = shown.length
+    ? deeper ? `Add words after the name to go deeper: ${deeper.code} page` : ''
+    : 'Nothing found. Paste an address to save a new link.';
   byId('show-all').hidden = matches.length <= shown.length || matchingLinks === 0;
   byId('show-all').textContent = `Show all ${linkCount(matchingLinks)}`;
 }
@@ -915,7 +929,8 @@ editForm.addEventListener('submit', event => {
       title: fields.title.value,
       tagId: editTagId,
       clickLimit: fields.clickLimit.value ? Number(fields.clickLimit.value) : null,
-      expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null
+      expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
+      acceptsExtra: openLink.acceptsExtra
     };
     const link = await api.updateLink(openLink.id, values);
     selectedId = link.id;

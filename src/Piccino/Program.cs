@@ -52,6 +52,7 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
 });
+app.UseRouting();
 app.MapControllers();
 
 var openBrowser = app.Configuration.GetValue<bool>("OpenBrowser");

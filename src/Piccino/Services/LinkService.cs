@@ -131,12 +131,22 @@ public class LinkService(PiccinoDbContext db)
         return SaveResult.Saved;
     }
 
-    public async Task<ClickResult> RegisterClickAsync(string code)
+    public async Task<ClickResult> RegisterClickAsync(string code, string extra = "")
     {
+        if (GoesToParent(extra))
+        {
+            return new(ClickOutcome.InvalidExtra);
+        }
+
         var link = await db.ShortLinks.AsNoTracking().SingleOrDefaultAsync(l => l.Code == code);
         if (link is null)
         {
             return new(ClickOutcome.NotFound);
+        }
+
+        if (extra != "" && !link.AcceptsExtra)
+        {
+            return new(ClickOutcome.ExtraNotAccepted);
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -158,7 +168,8 @@ public class LinkService(PiccinoDbContext db)
             """);
         await transaction.CommitAsync();
 
-        return new(ClickOutcome.Registered, ToAsciiUrl(link.TargetUrl));
+        var url = ToAsciiUrl(link.TargetUrl);
+        return new(ClickOutcome.Registered, extra == "" ? url : AddExtra(url, extra));
     }
 
     public static string? CreateQrCode(ShortLink link)
@@ -203,6 +214,7 @@ public class LinkService(PiccinoDbContext db)
         link.Title = request.Title ?? new Uri(request.TargetUrl!).Host;
         link.ExpiresAt = request.ExpiresAt?.ToUniversalTime();
         link.ClickLimit = request.ClickLimit;
+        link.AcceptsExtra = request.AcceptsExtra;
 
         try
         {
@@ -266,6 +278,25 @@ public class LinkService(PiccinoDbContext db)
 
     private static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    private static bool GoesToParent(string extra)
+    {
+        var decoded = Uri.UnescapeDataString(extra);
+        while (decoded != extra)
+        {
+            extra = decoded;
+            decoded = Uri.UnescapeDataString(extra);
+        }
+
+        return extra.Split('/', '\\').Contains("..");
+    }
+
+    private static string AddExtra(string url, string extra)
+    {
+        var builder = new UriBuilder(url);
+        builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
+        return builder.Uri.AbsoluteUri;
+    }
 
     private static string ToAsciiUrl(string url)
     {

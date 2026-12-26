@@ -18,23 +18,48 @@ export function searchRank(code, text) {
   return code.toLowerCase().startsWith(text) ? 1 : 2;
 }
 
+const pageAddress = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+
+const linkMatch = link => ({
+  key: `link-${link.id}`,
+  code: link.code,
+  title: link.title,
+  note: pageAddress(link.targetUrl),
+  style: `${link.tag?.color ?? ''}${link.isActive ? '' : ' ended'}`,
+  clicks: link.clickCount,
+  acceptsExtra: link.acceptsExtra
+});
+
+function extraMatch(link, extra) {
+  const url = new URL(link.targetUrl);
+  return {
+    key: `extra-${link.id}`,
+    code: `${link.code}/${extra}`,
+    path: [link.code, ...extra.split('/').map(encodeURIComponent)].join('/'),
+    title: 'With an extra part',
+    note: pageAddress(`${url.origin}${url.pathname.replace(/\/$/, '')}/${extra}${url.search}`),
+    style: link.isActive ? '' : 'ended'
+  };
+}
+
+function findExtra(text, links) {
+  const [, code, extra] = text.match(/^([a-z\d-]+)[ /]+(.+)$/i) ?? [];
+  const link = code && links.find(item => item.acceptsExtra && item.code.toLowerCase() === code.toLowerCase());
+  return link && !extra.split(/[/\\]/).includes('..') ? [extraMatch(link, extra), linkMatch(link)] : [];
+}
+
 export function findMatches(text, links, groups) {
-  const words = text.replace(/^\//, '').toLowerCase();
+  const name = text.replace(/^\//, '');
+  const words = name.toLowerCase();
   if (!words) {
     return [];
   }
 
-  return [
+  const extra = findExtra(name, links);
+  const matches = [
     ...links
       .filter(link => [link.code, link.title, link.targetUrl].some(value => value.toLowerCase().includes(words)))
-      .map(link => ({
-        key: `link-${link.id}`,
-        code: link.code,
-        title: link.title,
-        note: link.targetUrl.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''),
-        style: `${link.tag?.color ?? ''}${link.isActive ? '' : ' ended'}`,
-        clicks: link.clickCount
-      })),
+      .map(linkMatch),
     ...groups
       .filter(group => group.name.toLowerCase().includes(words))
       .map(group => ({
@@ -47,6 +72,7 @@ export function findMatches(text, links, groups) {
         groupId: group.id
       }))
   ].sort((a, b) => searchRank(a.code, words) - searchRank(b.code, words) || b.clicks - a.clicks);
+  return [...extra, ...matches.filter(match => match.key !== extra[1]?.key)];
 }
 
 export function resultRow(match, active, onOpen) {
@@ -58,7 +84,7 @@ export function resultRow(match, active, onOpen) {
     'aria-selected': String(active),
     tabindex: -1,
     title: `/${match.code}`,
-    ...(isGroup ? { type: 'button' } : { href: `/${match.code}`, target: '_blank', rel: 'noreferrer' }),
+    ...(isGroup ? { type: 'button' } : { href: `/${match.path ?? match.code}`, target: '_blank', rel: 'noreferrer' }),
     onclick: onOpen
   },
     element('span', { class: `code ${match.style}` }, `/${match.code}`),
