@@ -128,26 +128,13 @@ export function groupLinkRow(link, onRemove) {
     }, icon('close')));
 }
 
-export function summary(links, onSelect) {
-  const row = (link, value) => element('li', {},
-    element('button', { type: 'button', onclick: () => onSelect(link) },
-      element('strong', {}, `/${link.code}`),
-      element('span', { class: 'muted' }, names(link).title),
-      value && element('span', {}, value)));
+export function totals(links) {
   const total = (label, value) => element('div', {}, element('dt', { class: 'muted' }, label), element('dd', {}, value.toLocaleString('en-GB')));
-  const none = text => [element('li', { class: 'muted' }, text)];
-  const used = mostUsed(links, 5);
-  const unused = links.filter(link => link.clickCount === 0);
-
-  return {
-    totals: [
-      total('Links', links.length),
-      total('Clicks in 30 days', links.reduce((count, link) => count + recentClicks(link), 0)),
-      total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))
-    ],
-    used: used.length ? used.map(link => row(link, clicks(recentClicks(link)))) : none('No clicks in this period yet.'),
-    unused: unused.length ? unused.map(link => row(link, null)) : none('You have opened every link at least once.')
-  };
+  return [
+    total('Links', links.length),
+    total('Clicks in 30 days', links.reduce((count, link) => count + recentClicks(link), 0)),
+    total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))
+  ];
 }
 
 function rowText(title, note) {
