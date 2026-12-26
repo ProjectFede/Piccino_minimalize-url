@@ -21,6 +21,17 @@ export function icon(name) {
   return svg;
 }
 
+export function tagDot(color) {
+  return element('span', { class: `dot ${color}` });
+}
+
+export function choice(title, note) {
+  return element('li', {},
+    element('label', { class: 'choice' },
+      element('input', { type: 'checkbox', class: 'check' }),
+      element('span', {}, element('strong', {}, title), element('span', { class: 'muted' }, note))));
+}
+
 export function showError(container, message) {
   const box = container.querySelector('.error');
   box.hidden = !message;
