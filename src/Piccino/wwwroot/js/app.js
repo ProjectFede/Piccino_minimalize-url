@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  isPastExpiry, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, sparklineScale, summary
+  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, quickLink, reviewRow, reviewSection, summary
 } from './links.js';
 import { navItem } from './sidebar.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
@@ -40,7 +40,8 @@ const expiryOrder = link => {
   return link.expiresAt ? Date.parse(link.expiresAt) : lastExpiry - 1;
 };
 const sorts = [
-  { value: 'clicks', label: 'Most clicked', compare: (a, b) => b.clickCount - a.clickCount },
+  { value: 'clicks', label: 'Most used', compare: (a, b) => b.clickCount - a.clickCount },
+  { value: 'opened', label: 'Last opened', compare: (a, b) => lastOpenedDate(b).localeCompare(lastOpenedDate(a)) },
   { value: 'recent', label: 'Most recent', compare: (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) },
   { value: 'name', label: 'Name A-Z', compare: (a, b) => a.code.localeCompare(b.code, 'en') },
   { value: 'expiring', label: 'Expiring soon', compare: (a, b) => expiryOrder(a) - expiryOrder(b) }
@@ -51,6 +52,7 @@ let tags = [];
 let groups = [];
 let selectedId = null;
 const checkedIds = new Set();
+let isSelecting = false;
 let section = 'all';
 let search = '';
 let isCreating = false;
@@ -85,6 +87,7 @@ function visibleLinks() {
 function openSection(name) {
   section = name;
   search = '';
+  stopSelecting();
   sidebar.hidePopover();
   render();
 }
@@ -152,8 +155,12 @@ function renderBulk(visible) {
     }
   }
 
-  byId('bulk').hidden = checkedIds.size === 0;
+  byId('bulk').hidden = !isSelecting;
+  for (const name of ['bulk-tag', 'bulk-group', 'bulk-delete']) {
+    byId(name).disabled = checkedIds.size === 0;
+  }
   byId('bulk-count').textContent = `${checkedIds.size} selected`;
+  byId('bulk-all-label').textContent = checkedIds.size > 0 && checkedIds.size === visible.length ? 'Select none' : 'Select all';
 }
 
 function renderTagPickers() {
@@ -187,9 +194,9 @@ function renderTags() {
 }
 
 function renderMostUsed() {
-  const used = mostUsed(links, 8);
+  const used = mostUsed(links, 5);
   byId('most-used').hidden = used.length === 0 || section !== 'all' || Boolean(search);
-  byId('most-used').replaceChildren(element('strong', {}, 'Most used'), ...used.map(quickLink));
+  byId('most-used').replaceChildren(...used.map(quickLink));
 }
 
 function renderGroups() {
@@ -214,7 +221,6 @@ function render() {
     ?? visible[0]
     ?? links.find(link => link.id === selectedId)
     ?? [...links].sort(sort.compare)[0];
-  const scale = sparklineScale(links);
 
   renderSidebar();
   renderMostUsed();
@@ -222,10 +228,12 @@ function render() {
   renderBulk(visible);
   renderSection();
 
+  byId('links').hidden = visible.length === 0;
+  byId('links').classList.toggle('selecting', isSelecting);
   byId('links').replaceChildren(...visible.map(link => linkRow(link, {
     selected: link === selected,
+    selecting: isSelecting,
     checked: checkedIds.has(link.id),
-    scale,
     onSelect: () => select(link),
     onCheck: checked => {
       if (checked) {
@@ -234,8 +242,7 @@ function render() {
         checkedIds.delete(link.id);
       }
       render();
-    },
-    onMenu: button => showMenu(button, linkActions(link))
+    }
   })));
 
   byId('empty').hidden = visible.length > 0;
@@ -244,19 +251,19 @@ function render() {
     ? 'You don\'t have any links yet. Create the first one above.'
     : search.trim() ? 'No links match your search.' : 'No links with this tag yet.';
 
-  const detailScroll = detail.querySelector('.detail-body')?.scrollTop ?? 0;
+  const detailScroll = detail.scrollTop;
   detail.hidden = !selected;
-  detail.replaceChildren(...(selected ? linkDetail(selected, {
+  detail.replaceChildren(...(selected ? linkDetail(selected, groups.filter(group => group.linkIds.includes(selected.id)), {
     onCopy: () => copy(selected),
-    onEdit: () => showEdit(selected),
+    onEdit: field => showEdit(selected, field),
+    onTag: button => chooseTag(button, selected),
+    onGroup: button => chooseGroup(button, [selected.id]),
     onQr: () => showQr(selected),
     onDelete: () => showDelete(selected),
     onToggleLimit: () => toggle(selected, 'clickLimit', 'Click limit removed'),
     onToggleExpiry: () => toggle(selected, 'expiresAt', 'Expiry date removed')
   }) : []));
-  if (selected) {
-    detail.querySelector('.detail-body').scrollTop = detailScroll;
-  }
+  detail.scrollTop = detailScroll;
 
   restoreFocus(focusedKey);
 }
@@ -301,16 +308,6 @@ function select(link) {
   }
 }
 
-function linkActions(link) {
-  return [
-    { label: 'Copy link', icon: 'copy', run: () => copy(link) },
-    { label: 'Edit', icon: 'edit', run: () => showEdit(link) },
-    { label: 'Show QR code', icon: 'qr', run: () => showQr(link) },
-    { label: 'Add to group', icon: 'group', run: () => chooseGroup(menuButton, [link.id]) },
-    { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(link) }
-  ];
-}
-
 function showMenu(button, items) {
   menu.hidePopover();
   menu.replaceChildren(...items.map(item => element('button', {
@@ -340,7 +337,7 @@ function showMenu(button, items) {
   menu.style.maxHeight = `${below ? spaceBelow : spaceAbove}px`;
   menu.style.top = `${below ? target.bottom + 8 : target.top - menu.offsetHeight - 8}px`;
 
-  const alignRight = button.classList.contains('more') || target.left + menu.offsetWidth > innerWidth - 20;
+  const alignRight = target.left + menu.offsetWidth > innerWidth - 20;
   menu.style.left = `${alignRight ? target.right - menu.offsetWidth : target.left}px`;
   menu.querySelector('button').focus({ preventScroll: true });
 }
@@ -399,7 +396,7 @@ function showGroups(onCreated = null) {
 
 async function addToGroup(group, ids) {
   await api.updateGroup(group.id, { name: group.name, linkIds: [...new Set([...group.linkIds, ...ids])] });
-  checkedIds.clear();
+  stopSelecting();
   await refresh();
   showToast(`${linkCount(ids.length)} added to /${group.name}`);
 }
@@ -573,7 +570,7 @@ function showDelete(link) {
 async function runBulk(action, message) {
   try {
     await action();
-    checkedIds.clear();
+    stopSelecting();
     await refresh();
     showToast(message);
   } catch (error) {
@@ -596,6 +593,24 @@ function showBulkDelete() {
       return runBulk(() => api.deleteLinks(ids), `${count} deleted`);
     }
   });
+}
+
+function chooseTag(button, link) {
+  const change = async id => {
+    try {
+      await api.changeTag([link.id], id);
+      await refresh();
+      showToast(id === null ? `Tag removed from /${link.code}` : `Tag of /${link.code} changed`);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  };
+  showMenu(button, tagItems(tags, link.tag?.id ?? null, change, () => showTags(change)));
+}
+
+function stopSelecting() {
+  isSelecting = false;
+  checkedIds.clear();
 }
 
 function changeCheckedTag(id) {
@@ -649,7 +664,7 @@ function renderCommand() {
   const mode = commandMode();
   commandText.placeholder = isCreating ? 'Paste or type the address to save' : 'Find a link by name, or paste an address';
   byId('command-key').hidden = mode !== 'idle';
-  byId('command-clear').hidden = mode === 'idle';
+  byId('command-clear').hidden = !commandText.value;
   byId('new-link').hidden = mode === 'save';
   byId('paste-address').hidden = mode !== 'save';
   byId('command-fields').hidden = mode !== 'save';
@@ -836,6 +851,16 @@ command.addEventListener('submit', event => {
 byId('new-link').addEventListener('click', () => startNewLink());
 
 byId('command-clear').addEventListener('click', () => {
+  if (isCreating) {
+    commandText.value = '';
+    commandText.dispatchEvent(new Event('input'));
+  } else {
+    clearCommand();
+  }
+  commandText.focus();
+});
+
+byId('cancel-link').addEventListener('click', () => {
   clearCommand();
   commandText.focus();
 });
@@ -1017,7 +1042,12 @@ byId('reset-filters').addEventListener('click', () => {
 });
 
 byId('bulk-all').addEventListener('click', () => {
-  visibleLinks().forEach(link => checkedIds.add(link.id));
+  const visible = visibleLinks();
+  if (checkedIds.size === visible.length) {
+    checkedIds.clear();
+  } else {
+    visible.forEach(link => checkedIds.add(link.id));
+  }
   render();
 });
 
@@ -1028,9 +1058,16 @@ byId('bulk-group').addEventListener('click', event => chooseGroup(event.currentT
 
 byId('bulk-delete').addEventListener('click', showBulkDelete);
 
-byId('bulk-cancel').addEventListener('click', () => {
-  checkedIds.clear();
+byId('select').addEventListener('click', () => {
+  isSelecting = true;
   render();
+  byId('bulk-all').focus();
+});
+
+byId('bulk-cancel').addEventListener('click', () => {
+  stopSelecting();
+  render();
+  byId('select').focus();
 });
 
 function chooseCreateTag(id) {
@@ -1107,9 +1144,13 @@ document.addEventListener('keydown', event => {
     return;
   }
 
-  event.preventDefault();
   const rows = [...document.querySelectorAll('.link')];
   const index = Math.max(0, rows.findIndex(item => (row ? item.contains(row) : item.classList.contains('selected'))));
+  if (key === 'Enter' && isSelecting) {
+    return;
+  }
+
+  event.preventDefault();
   if (key === 'Enter') {
     if (!event.repeat) {
       rows[index].querySelector('.code').click();

@@ -7,7 +7,7 @@ export function element(tag, properties = {}, ...children) {
       node.setAttribute(name, value === true ? '' : value);
     }
   }
-  node.append(...children.filter(child => child !== null));
+  node.append(...children.filter(child => child !== null && child !== false));
   return node;
 }
 
