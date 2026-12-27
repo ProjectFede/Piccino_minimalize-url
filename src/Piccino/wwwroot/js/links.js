@@ -44,7 +44,7 @@ function names(link) {
     : { title: link.title, url };
 }
 
-function dayText(date) {
+export function dayText(date) {
   const now = new Date();
   const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);

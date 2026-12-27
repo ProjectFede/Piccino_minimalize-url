@@ -2106,6 +2106,21 @@ h3 {
   }
 }
 
+@media (max-height: 700px) {
+  .settings-card {
+    padding-top: 12px;
+    padding-bottom: 4px;
+  }
+
+  .settings-card h3 {
+    margin-bottom: 8px;
+  }
+
+  .settings-card .setting, .totals {
+    padding-block: 8px;
+  }
+}
+
 @media (max-height: 640px), (max-width: 1150px) {
   .page {
     height: auto;

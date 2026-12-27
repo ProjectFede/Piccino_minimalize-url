@@ -45,6 +45,8 @@ export const deleteGroup = id => send(`/groups/${id}`, 'DELETE');
 export const openGroup = id => json(`/groups/${id}/open`, 'PUT');
 
 export const getBackup = async () => (await send('/backup')).blob();
+export const getAutomaticBackup = () => json('/backup/automatic');
+export const saveAutomatically = on => send('/backup/automatic', on ? 'PUT' : 'DELETE');
 export const restoreBackup = backup => json('/backup', 'POST', backup);
 
 export const getTags = () => json('/tags');
