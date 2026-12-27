@@ -210,60 +210,70 @@
       <section class="view" id="settings-view" hidden>
         <div class="view-head">
           <h2>Settings</h2>
+          <dl class="totals" id="totals"></dl>
         </div>
         <div class="settings">
-          <div class="settings-column">
-            <section class="box settings-card">
-              <h3>Open links faster</h3>
-              <div class="setting">
-                <div><strong>Save the page you are on</strong><span class="muted">Drag this button to your bookmarks bar. Ctrl&nbsp;+&nbsp;Shift&nbsp;+&nbsp;B shows the bar.</span></div>
-                <a class="box button" id="save-bookmark" href="#"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>Save to Piccino</a>
+          <section class="box settings-card">
+            <h3>Open links faster</h3>
+            <div class="setting">
+              <div><strong>From the address bar</strong><span class="muted">Type p, space and a name: “p <span id="keyword-example"></span>”.</span></div>
+              <button type="button" class="box button accent" id="set-up-keyword" aria-label="Set up the address bar">Set up</button>
+            </div>
+            <div class="setting">
+              <div><strong>Save the page you are on</strong><span class="muted">A button in your bookmarks bar.</span></div>
+              <button type="button" class="box button accent" id="set-up-bookmark" aria-label="Set up the Save to Piccino button">Set up</button>
+            </div>
+          </section>
+          <section class="box settings-card">
+            <h3>App</h3>
+            <div class="setting">
+              <div><strong>Theme</strong><span class="muted">Follow the system, light or dark.</span></div>
+              <button type="button" class="box button" id="choose-theme" aria-haspopup="menu" aria-expanded="false"></button>
+            </div>
+            <div class="setting">
+              <div><strong>Stop Piccino</strong><span class="muted">Short names stop working until you open it again.</span></div>
+              <button type="button" class="box button danger" id="stop" aria-label="Stop Piccino"><svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>Stop</button>
+            </div>
+          </section>
+          <section class="box settings-card" id="windows-card" hidden>
+            <h3>Windows</h3>
+            <div class="setting">
+              <div><strong>Start with Windows</strong><span class="muted">Short names work as soon as you sign in.</span></div>
+              <button type="button" class="switch" id="toggle-startup" role="switch" aria-checked="false" aria-label="Start with Windows"></button>
+            </div>
+            <div class="setting">
+              <div><strong>Keyboard shortcut</strong><span class="muted">Opens Piccino while it is running.</span></div>
+              <div class="setting-actions">
+                <kbd id="hotkey-now" hidden></kbd>
+                <button type="button" class="box button" id="choose-hotkey" aria-label="Choose the keyboard shortcut">Choose</button>
               </div>
-            </section>
-            <section class="box settings-card">
-              <h3>App</h3>
-              <div class="setting" id="startup-setting" hidden>
-                <div><strong>Start with Windows</strong><span class="muted">Short names work as soon as you sign in.</span></div>
-                <button type="button" class="switch" id="toggle-startup" role="switch" aria-checked="false" aria-label="Start with Windows"></button>
-              </div>
-              <div class="setting" id="desktop-setting" hidden>
-                <div><strong>Desktop icon</strong><span class="muted">Open Piccino from your desktop.</span></div>
+            </div>
+            <div class="setting">
+              <div><strong>Desktop icon</strong><span class="muted">Opens Piccino from your desktop.</span></div>
+              <div class="setting-actions">
+                <span class="muted" id="desktop-added">Added</span>
                 <button type="button" class="box button" id="add-to-desktop" aria-label="Add to desktop">Add</button>
               </div>
-              <div class="setting">
-                <div><strong>Stop Piccino</strong><span class="muted">Short names stop working until you open it again.</span></div>
-                <button type="button" class="box button danger" id="stop" aria-label="Stop Piccino"><svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>Stop</button>
+            </div>
+          </section>
+          <section class="box settings-card">
+            <h3>Your data</h3>
+            <div class="setting">
+              <div><strong>Automatic backup</strong><span class="muted" id="automatic-note"></span></div>
+              <button type="button" class="switch" id="toggle-automatic" role="switch" aria-checked="false" aria-label="Automatic backup"></button>
+            </div>
+            <div class="setting">
+              <div><strong>Backup file</strong><span class="muted">Restoring never overwrites your links.</span></div>
+              <div class="setting-actions">
+                <button type="button" class="box button" id="save-backup" aria-label="Save a backup">Save</button>
+                <button type="button" class="box button" id="restore-backup" aria-label="Restore a backup">Restore</button>
               </div>
-            </section>
-          </div>
-          <div class="settings-column">
-            <section class="box settings-card">
-              <h3>Your data</h3>
-              <dl class="totals" id="totals"></dl>
-              <div class="setting">
-                <div><strong>Automatic backup</strong><span class="muted" id="automatic-note"></span></div>
-                <button type="button" class="switch" id="toggle-automatic" role="switch" aria-checked="false" aria-label="Automatic backup"></button>
-              </div>
-              <div class="setting">
-                <div><strong>Backup file</strong><span class="muted">Restoring never overwrites your links.</span></div>
-                <div class="setting-actions">
-                  <button type="button" class="box button" id="save-backup" aria-label="Save a backup">Save</button>
-                  <button type="button" class="box button" id="restore-backup" aria-label="Restore a backup">Restore</button>
-                </div>
-              </div>
-              <div class="setting">
-                <div><strong>Browser bookmarks</strong><span class="muted">Choose which ones to import.</span></div>
-                <button type="button" class="box button" id="import-bookmarks" aria-label="Import bookmarks">Import</button>
-              </div>
-            </section>
-            <section class="box settings-card">
-              <h3>Look</h3>
-              <div class="setting">
-                <div><strong>Theme</strong><span class="muted">Follow the system, light or dark.</span></div>
-                <button type="button" class="box button" id="choose-theme" aria-haspopup="menu" aria-expanded="false"></button>
-              </div>
-            </section>
-          </div>
+            </div>
+            <div class="setting">
+              <div><strong>Browser bookmarks</strong><span class="muted">Choose which ones to import.</span></div>
+              <button type="button" class="box button" id="import-bookmarks" aria-label="Import bookmarks">Import</button>
+            </div>
+          </section>
         </div>
       </section>
     </main>
@@ -404,8 +414,8 @@
     </div>
     <p>Bring the sites you already have in your browser into Piccino. Your bookmarks stay where they are.</p>
     <ol class="steps">
-      <li>In Edge or Chrome press <strong>Ctrl + Shift + O</strong>.</li>
-      <li>Open the menu with three dots, choose <strong>Export favorites</strong> or <strong>Export bookmarks</strong> and save the file.</li>
+      <li>In Edge, Chrome or Firefox press <kbd>Ctrl Shift O</kbd>.</li>
+      <li>Open the menu with three dots, choose <strong>Export favorites</strong> or <strong>Export bookmarks</strong> and save the file. In Firefox it is under <strong>Import and Backup</strong>.</li>
       <li>
         Choose that file here:
         <button type="button" class="box button" id="choose-bookmarks">
@@ -428,6 +438,69 @@
 
   <input type="file" id="bookmarks-file" accept=".html,.htm" hidden>
   <input type="file" id="backup-file" accept=".json" hidden>
+
+  <dialog class="box" id="keyword-dialog" aria-labelledby="keyword-title">
+    <div class="dialog-head">
+      <h2 id="keyword-title">Open links from the address bar</h2>
+      <button type="button" class="box button close" data-close aria-label="Close" title="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+      </button>
+    </div>
+    <p>You set it up once, by hand: browsers don't let a page do it for you.</p>
+    <ol class="steps">
+      <li>
+        Open the search settings of the browser you use.
+        <span class="browser">Edge</span><span class="copy-line"><code id="keyword-edge">edge://settings/searchEngines</code><button type="button" class="box button" data-copy="keyword-edge" aria-label="Copy the page for Edge">Copy</button></span>
+        <span class="browser">Chrome</span><span class="copy-line"><code id="keyword-chrome">chrome://settings/searchEngines</code><button type="button" class="box button" data-copy="keyword-chrome" aria-label="Copy the page for Chrome">Copy</button></span>
+        <span class="browser">Firefox</span> Settings, then Search, then Search Shortcuts
+      </li>
+      <li>Press <strong>Add</strong>. Write <strong>Piccino</strong> as the name and <strong>p</strong> as the shortcut or keyword.</li>
+      <li>
+        Paste this as the URL:
+        <span class="copy-line"><code id="keyword-url"></code><button type="button" class="box button" data-copy="keyword-url" aria-label="Copy the URL">Copy</button></span>
+      </li>
+      <li>Save. Now type <strong>p</strong>, a space and a short name, then press Enter.</li>
+    </ol>
+  </dialog>
+
+  <dialog class="box" id="bookmark-dialog" aria-labelledby="bookmark-title">
+    <div class="dialog-head">
+      <h2 id="bookmark-title">Save the page you are on</h2>
+      <button type="button" class="box button close" data-close aria-label="Close" title="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+      </button>
+    </div>
+    <p>One click on any site opens Piccino with the address already filled in. It works in Edge, Chrome and Firefox.</p>
+    <ol class="steps">
+      <li>
+        Piccino's own window has no bookmarks bar. If you are in it, open this address in your browser:
+        <span class="copy-line"><code id="bookmark-page"></code><button type="button" class="box button" data-copy="bookmark-page" aria-label="Copy the address of Piccino">Copy</button></span>
+      </li>
+      <li>Press <kbd>Ctrl Shift B</kbd> to show the bookmarks bar, called favorites bar in Edge.</li>
+      <li>
+        Drag this button onto the bar:
+        <a class="box button accent" id="save-bookmark" href="#"><svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>Save to Piccino</a>
+      </li>
+      <li>Go to a site you want to save and click the button on the bar.</li>
+    </ol>
+    <p class="error box" role="alert" hidden></p>
+  </dialog>
+
+  <dialog class="box" id="hotkey-dialog" aria-labelledby="hotkey-title">
+    <div class="dialog-head">
+      <h2 id="hotkey-title">Keyboard shortcut</h2>
+      <button type="button" class="box button close" data-close aria-label="Close" title="Close">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+      </button>
+    </div>
+    <p>Use at least two of <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd>, plus a letter or a number. For example: <kbd>Ctrl Alt P</kbd></p>
+    <p class="hotkey-keys" id="hotkey-keys" aria-live="polite"></p>
+    <p class="error box" role="alert" hidden></p>
+    <div class="setting-actions">
+      <button type="button" class="box button accent" id="save-hotkey">Save</button>
+      <button type="button" class="box button" id="remove-hotkey">Remove</button>
+    </div>
+  </dialog>
 
   <dialog class="box" id="qr-dialog" aria-labelledby="qr-title">
     <div class="dialog-head">

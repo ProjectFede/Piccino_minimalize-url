@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Piccino.Contracts;
 using Piccino.Models;
@@ -19,6 +20,17 @@ public class FakeBrowser : Browser
     public List<string> Pages { get; } = [];
 
     public override void OpenPage(string url) => Pages.Add(url);
+}
+
+public class FakeHotkey(Browser browser, IConfiguration configuration, string folder) : Hotkey(browser, configuration, folder)
+{
+    public bool IsFree { get; set; } = true;
+
+    protected override uint Register(string keys) => IsFree ? 1u : 0;
+
+    protected override void Unregister(uint listener)
+    {
+    }
 }
 
 public class FakeSites : HttpMessageHandler
@@ -59,6 +71,7 @@ public class PiccinoFactory : WebApplicationFactory<Program>
             .ConfigureTestServices(services =>
             {
                 services.AddSingleton<Browser>(Browser);
+                services.AddSingleton<Hotkey>(provider => ActivatorUtilities.CreateInstance<FakeHotkey>(provider, _folder));
                 services.AddHttpClient(LinkChecker.ClientName).ConfigurePrimaryHttpMessageHandler(() => Sites);
             });
 
@@ -105,6 +118,8 @@ public abstract class ApiTest : IDisposable
     protected HttpClient Client { get; }
 
     protected string ShortcutPath => _factory.ShortcutPath;
+
+    protected FakeHotkey Hotkey => (FakeHotkey)_factory.Services.GetRequiredService<Hotkey>();
 
     protected string StartupPath => _factory.StartupPath;
 

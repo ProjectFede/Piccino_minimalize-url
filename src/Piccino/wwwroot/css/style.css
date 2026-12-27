@@ -363,7 +363,7 @@ body {
   font-size: 17px;
 }
 
-.view-actions .button:disabled, .bulk .button:disabled {
+.view-actions .button:disabled, .bulk .button:disabled, #save-hotkey:disabled {
   opacity: 0.6;
   cursor: default;
 }
@@ -455,13 +455,6 @@ body {
 .settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 24px;
-}
-
-.settings-column {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -475,7 +468,7 @@ body {
   font-size: 19px;
 }
 
-.settings-card .setting, .totals {
+.settings-card .setting {
   padding: 13px 0;
   border-top: 2px solid var(--line);
 }
@@ -497,26 +490,66 @@ body {
   min-height: 36px;
 }
 
-.settings-card .setting-actions {
+.settings-card .setting-actions, #hotkey-dialog .setting-actions {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 10px;
 }
 
 .totals {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  justify-content: space-between;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+}
+
+.totals div {
+  display: flex;
+  gap: 7px;
 }
 
 .totals dd {
-  font-size: 26px;
   font-weight: 700;
 }
 
 #save-bookmark {
+  display: flex;
+  width: fit-content;
+  margin-top: 8px;
   cursor: grab;
+}
+
+.browser {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.browser + .copy-line {
+  margin-top: 2px;
+}
+
+.copy-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.copy-line code {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 11px;
+  background: var(--disabled);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.copy-line .button {
+  flex: none;
 }
 
 .review {
@@ -1726,7 +1759,7 @@ dialog h2 {
   grid-column: 1 / -1;
 }
 
-#add-dialog[open], #delete-dialog[open], #groups-dialog[open], #import-dialog[open], #qr-dialog[open], #tags-dialog[open] {
+#add-dialog[open], #bookmark-dialog[open], #delete-dialog[open], #groups-dialog[open], #hotkey-dialog[open], #import-dialog[open], #keyword-dialog[open], #qr-dialog[open], #tags-dialog[open] {
   display: grid;
   gap: 16px;
 }
@@ -1832,6 +1865,23 @@ h3 {
   gap: 14px;
   margin: 0;
   padding-left: 22px;
+}
+
+#hotkey-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+
+#hotkey-dialog > p:has(kbd) {
+  line-height: 1.8;
+}
+
+.hotkey-keys {
+  padding: 18px;
+  border: 2px dashed currentColor;
+  border-radius: 9px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
 }
 
 #qr-dialog {
@@ -2055,7 +2105,7 @@ h3 {
     padding-inline: 16px;
   }
 
-  .settings-card .setting:has(.button) {
+  .settings-card .setting:has(.button, .setting-actions) {
     flex-wrap: wrap;
     gap: 10px;
   }
@@ -2080,7 +2130,7 @@ h3 {
     gap: 14px;
   }
 
-  #settings-view, .settings, .settings-column {
+  #settings-view, .settings {
     gap: 14px;
   }
 
@@ -2108,16 +2158,15 @@ h3 {
 
 @media (max-height: 700px) {
   .settings-card {
-    padding-top: 12px;
-    padding-bottom: 4px;
+    padding-block: 12px 4px;
   }
 
   .settings-card h3 {
     margin-bottom: 8px;
   }
 
-  .settings-card .setting, .totals {
-    padding-block: 8px;
+  .settings-card .setting {
+    padding-block: 9px;
   }
 }
 

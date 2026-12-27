@@ -42,6 +42,7 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddHostedService(services => services.GetRequiredService<AutomaticBackup>());
 builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<Browser>();
+builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<Hotkey>(services, dataFolder));
 
 var app = builder.Build();
 
@@ -81,6 +82,8 @@ catch (IOException) when (openBrowser)
     browser.OpenWindow(url);
     return;
 }
+
+app.Services.GetRequiredService<Hotkey>().Restore();
 
 if (openBrowser)
 {
