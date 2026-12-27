@@ -131,7 +131,7 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
         await CreateGroupAsync("morning");
 
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync("/morning/a", fromBrowser: true)).StatusCode);
-        Assert.Equal("/#new=trian", (await OpenAsync("/trian/a", fromBrowser: true)).Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync("/trian/a", fromBrowser: true)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync("/trian/a")).StatusCode);
     }
 }

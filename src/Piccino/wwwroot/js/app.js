@@ -1,11 +1,12 @@
 import * as api from './api.js';
-import { findMatches, hasProtocol, looksLikeAddress, resultRow, sameAddress, searchRank, toAddress } from './command.js';
+import { findMatches, hasProtocol, looksLikeAddress, matchByName, resultRow, sameAddress, searchRank, toAddress } from './command.js';
 import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
   isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
+import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
 
@@ -56,6 +57,7 @@ let section = 'all';
 let search = '';
 let isCreating = false;
 let suggestionFor = '';
+let similar = { text: '', name: null };
 let activeResult = 0;
 let sort = sorts.find(item => item.value === localStorage.getItem('sort')) ?? sorts[0];
 let createTagId = null;
@@ -689,8 +691,28 @@ function renderCommand() {
   }
 }
 
+function commandMatches() {
+  const text = commandText.value.trim();
+  const matches = findMatches(text, links, groups);
+  return matches.length || similar.text !== text ? matches : matchByName(similar.name, links, groups);
+}
+
+async function findSimilar() {
+  const text = commandText.value.trim();
+  if (commandMode() !== 'find' || findMatches(text, links, groups).length) {
+    return;
+  }
+
+  const { name } = await api.findSimilar(text.replace(/^\//, '')).catch(() => ({ name: null }));
+  if (commandText.value.trim() === text) {
+    similar = { text, name };
+    renderCommand();
+  }
+}
+
 function renderResults(mode) {
-  const matches = mode === 'find' ? findMatches(commandText.value.trim(), links, groups) : [];
+  const matches = mode === 'find' ? commandMatches() : [];
+  const isGuess = matches.length > 0 && similar.text === commandText.value.trim();
   const shown = matches.slice(0, 5);
   const matchingLinks = matches.filter(match => match.groupId === undefined && match.path === undefined).length;
   const deeper = matches.find(match => match.acceptsExtra);
@@ -705,7 +727,7 @@ function renderResults(mode) {
   } else {
     commandText.removeAttribute('aria-activedescendant');
   }
-  byId('results-tip').textContent = shown.length
+  byId('results-tip').textContent = isGuess ? 'Did you mean this one?' : shown.length
     ? deeper ? `Add words after the name to go deeper: ${deeper.code} page` : ''
     : 'Nothing found. Paste an address to save a new link.';
   byId('show-all').hidden = matches.length <= shown.length || matchingLinks === 0;
@@ -749,16 +771,14 @@ function clearCommand() {
   renderCommand();
 }
 
-function startNewLink({ address = '', code = '', title = '' } = {}) {
+function startNewLink({ address = '', title = '' } = {}) {
   clearCommand();
   openSection('all');
   isCreating = true;
   commandText.value = address;
-  for (const [field, value] of [[commandCode, code], [commandTitle, title]]) {
-    field.value = value;
-    if (value) {
-      field.dataset.typed = 'true';
-    }
+  commandTitle.value = title;
+  if (title) {
+    commandTitle.dataset.typed = 'true';
   }
   renderCommand();
   suggest();
@@ -798,7 +818,10 @@ commandText.addEventListener('input', () => {
   showError(command, null);
   renderCommand();
   clearTimeout(suggestTimer);
-  suggestTimer = setTimeout(suggest, 150);
+  suggestTimer = setTimeout(() => {
+    suggest();
+    findSimilar();
+  }, 150);
 });
 
 for (const field of [commandCode, commandTitle]) {
@@ -814,7 +837,7 @@ for (const field of [commandCode, commandTitle]) {
 }
 
 commandText.addEventListener('keydown', event => {
-  const matches = commandMode() === 'find' ? findMatches(commandText.value.trim(), links, groups).slice(0, 5) : [];
+  const matches = commandMode() === 'find' ? commandMatches().slice(0, 5) : [];
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (matches.length === 0) {
     return;
@@ -1200,6 +1223,10 @@ document.querySelectorAll('[data-close]').forEach(button =>
   button.addEventListener('click', () => button.closest('dialog').close()));
 
 document.addEventListener('keydown', event => {
+  if (byId('page').hidden) {
+    return;
+  }
+
   const { target, key } = event;
   if (key === '/' && !target.closest('input, textarea') && !document.querySelector('dialog[open]')) {
     event.preventDefault();
@@ -1252,9 +1279,70 @@ saveBookmark.addEventListener('click', event => {
   showToast('Clicking it here isn\'t enough: drag it onto the bookmarks bar.', true);
 });
 
+const openedAddress = ['/', '/index.html'].includes(location.pathname) ? null : readAddress(location.pathname);
+
+function showMissingName() {
+  const name = `/${openedAddress.code}`;
+  document.title = `${name} - Piccino`;
+  byId('page').hidden = true;
+  byId('missing').hidden = false;
+  byId('missing-name').textContent = name;
+  byId('missing-name').classList.toggle('long', name.length > 12);
+}
+
+async function showProblem() {
+  const problem = findProblem(openedAddress, links, groups);
+  byId('missing-text').textContent = problem.text;
+  byId('missing-form').hidden = !problem.canCreate;
+
+  if (problem.canCreate) {
+    const { name } = await api.findSimilar(openedAddress.code).catch(() => ({ name: null }));
+    problem.link = links.find(link => link.code === name);
+    problem.group = groups.find(group => group.name === name);
+    problem.heading = 'Did you mean?';
+    if (problem.link?.acceptsExtra && openedAddress.extra) {
+      problem.href = `/${name}/${openedAddress.extra}`;
+    }
+  }
+  if (problem.fix) {
+    problem.onFix = () => submit(byId('missing-link'), byId('missing-open'), async () => {
+      const value = problem.fix === 'acceptsExtra' ? true : null;
+      await api.updateLink(problem.link.id, { ...problem.link, tagId: problem.link.tag?.id, [problem.fix]: value });
+      location.reload();
+    });
+  }
+
+  const hasMatch = Boolean(problem.link || problem.group);
+  byId('missing-link').hidden = !hasMatch;
+  byId('missing-label').textContent = `${hasMatch ? 'Or create' : 'Create'} /${openedAddress.code}`;
+  if (hasMatch) {
+    byId('missing-heading').textContent = problem.heading;
+    byId('missing-row').replaceChildren(...suggestedRow(problem));
+  }
+  byId(hasMatch ? 'missing-open' : 'missing-address').focus();
+}
+
+byId('missing-form').addEventListener('submit', event => {
+  event.preventDefault();
+  submit(event.currentTarget, event.submitter, async () => {
+    const text = byId('missing-address').value.trim();
+    const targetUrl = text && toAddress(text);
+    const { title } = await api.suggestLink(targetUrl).catch(() => ({ title: '' }));
+    const link = await api.createLink({ targetUrl, code: openedAddress.code, title });
+    history.replaceState(null, '', '/');
+    document.title = 'Piccino';
+    byId('missing').hidden = true;
+    byId('page').hidden = false;
+    selectedId = link.id;
+    await refresh();
+    document.querySelector('.link.selected').scrollIntoView({ block: 'nearest' });
+    showToast(`Link /${link.code} saved`);
+  });
+});
+
 function openSharedPage() {
   const page = new URLSearchParams(location.hash.slice(1));
-  if (!page.has('url') && !page.has('new') && !page.has('group')) {
+  if (!page.has('url') && !page.has('group')) {
     return;
   }
 
@@ -1263,10 +1351,6 @@ function openSharedPage() {
   if (page.has('group')) {
     section = `group-${page.get('group')}`;
     openGroup(Number(page.get('group')));
-    return;
-  }
-  if (page.has('new')) {
-    startNewLink({ code: page.get('new').slice(0, 30) });
     return;
   }
   if (/^https?:\/\//i.test(page.get('url')) && URL.canParse(page.get('url'))) {
@@ -1340,7 +1424,12 @@ renderTheme();
 if (!matchMedia('(pointer: coarse)').matches) {
   commandText.focus();
 }
-refresh().then(openSharedPage);
+if (openedAddress) {
+  showMissingName();
+  refresh().then(showProblem);
+} else {
+  refresh().then(openSharedPage);
+}
 addEventListener('hashchange', openSharedPage);
 api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; renderSettings(); }, () => {});
 api.getStartup().then(value => { startup = value; renderSettings(); }, () => {});

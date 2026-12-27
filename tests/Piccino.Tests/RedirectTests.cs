@@ -70,17 +70,23 @@ public class RedirectTests : ApiTest
         Assert.False(link.IsActive);
     }
 
-    [Fact]
-    public async Task Opens_the_page_with_the_missing_name()
+    [Theory]
+    [InlineData("/gym", HttpStatusCode.NotFound)]
+    [InlineData("/old", HttpStatusCode.Gone)]
+    [InlineData("/off/page", HttpStatusCode.NotFound)]
+    public async Task Shows_a_page_when_a_browser_cannot_open_the_link(string path, HttpStatusCode expected)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/gym");
+        await CreateAsync(Request("old", expiresAt: DateTime.UtcNow.AddMinutes(-1)));
+        await CreateAsync(Request("off"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,*/*;q=0.8");
 
         var response = await Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/#new=gym", response.Headers.Location?.OriginalString);
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("<title>Piccino</title>", await response.Content.ReadAsStringAsync());
         Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Empty(await GetCodesAsync());
+        Assert.Equal(["off", "old"], await GetCodesAsync());
     }
 }

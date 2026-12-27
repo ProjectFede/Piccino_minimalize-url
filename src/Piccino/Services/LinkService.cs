@@ -57,6 +57,25 @@ public class LinkService(PiccinoDbContext db)
         return new(await GenerateCodeAsync(url), title);
     }
 
+    public async Task<string?> FindSimilarAsync(string name)
+    {
+        var now = DateTime.UtcNow;
+        var links = await db.ShortLinks
+            .Where(l => (l.ExpiresAt == null || l.ExpiresAt > now) && (l.ClickLimit == null || l.ClickCount < l.ClickLimit))
+            .Select(l => new { l.Code, l.Title, l.TargetUrl, l.ClickCount })
+            .ToListAsync();
+        var groups = await db.Groups.Select(g => new { g.Name, Words = "", Clicks = 0 }).ToListAsync();
+
+        return links
+            .Select(l => new { Name = l.Code, Words = $"{l.Title} {SuggestNames(new Uri(l.TargetUrl))[0]}", Clicks = l.ClickCount })
+            .Concat(groups)
+            .Select(c => new { c.Name, c.Clicks, Rank = Rank(name.ToLowerInvariant(), c.Name.ToLowerInvariant(), c.Words.ToLowerInvariant()) })
+            .Where(c => c.Rank is not null)
+            .OrderBy(c => c.Rank)
+            .ThenByDescending(c => c.Clicks)
+            .FirstOrDefault()?.Name;
+    }
+
     public async Task<(SaveResult Result, ShortLink Link)> CreateAsync(LinkRequest request)
     {
         var link = new ShortLink
@@ -298,6 +317,61 @@ public class LinkService(PiccinoDbContext db)
 
     private static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    private static int? Rank(string typed, string name, string words)
+    {
+        var (whole, start) = Compare(typed, name);
+        var longest = Math.Max(typed.Length, name.Length);
+        if (whole <= Math.Max(1, longest / 3) && whole < longest)
+        {
+            return whole;
+        }
+
+        if (typed.Length < 3)
+        {
+            return null;
+        }
+
+        if ($"{name} {words}".Contains(typed))
+        {
+            return 100;
+        }
+
+        var allowed = typed.Length / 3;
+        if (start <= allowed)
+        {
+            return 200 + start;
+        }
+
+        return typed.Length > 3 && words.Split(' ').Any(word => word.Length > 2 && Compare(typed, word).Start <= allowed)
+            ? 300
+            : null;
+    }
+
+    private static (int Whole, int Start) Compare(string a, string b)
+    {
+        var distances = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++)
+        {
+            for (var j = 0; j <= b.Length; j++)
+            {
+                if (i == 0 || j == 0)
+                {
+                    distances[i, j] = i + j;
+                    continue;
+                }
+
+                var changed = distances[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1);
+                distances[i, j] = Math.Min(changed, Math.Min(distances[i - 1, j], distances[i, j - 1]) + 1);
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                {
+                    distances[i, j] = Math.Min(distances[i, j], distances[i - 2, j - 2] + 1);
+                }
+            }
+        }
+
+        return (distances[a.Length, b.Length], Enumerable.Range(0, b.Length + 1).Min(j => distances[a.Length, j]));
+    }
 
     private static bool GoesToParent(string extra)
     {

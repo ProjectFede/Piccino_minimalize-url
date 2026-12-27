@@ -28,6 +28,9 @@ public class LinksController(LinkService links) : ControllerBase
                 title: "Invalid address",
                 detail: "Enter a valid address starting with http:// or https://.");
 
+    [HttpGet("similar")]
+    public async Task<SimilarName> FindSimilar(string? name) => new(await links.FindSimilarAsync(name ?? ""));
+
     [HttpGet("{id:int}/qr")]
     public async Task<IActionResult> GetQrCode(int id)
     {
