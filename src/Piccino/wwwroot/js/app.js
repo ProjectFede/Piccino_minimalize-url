@@ -58,6 +58,7 @@ let section = 'all';
 let search = '';
 let isCreating = false;
 let suggestionFor = '';
+let cleanAddress = '';
 let similar = { text: '', name: null };
 let activeResult = 0;
 let sort = sorts.find(item => item.value === localStorage.getItem('sort')) ?? sorts[0];
@@ -70,6 +71,8 @@ let useNewGroup = null;
 let addableLinks = [];
 let bookmarks = [];
 let canAddToDesktop = false;
+let hotkey = null;
+let pressedKeys = '';
 let startup = { isSupported: false, isEnabled: false };
 let automaticBackup = { isEnabled: false, last: null, folder: '' };
 let menuButton = null;
@@ -190,13 +193,79 @@ async function checkLinks() {
 
 function renderSettings() {
   byId('totals').replaceChildren(...totals(links));
-  byId('startup-setting').hidden = !startup.isSupported;
+  byId('windows-card').hidden = !startup.isSupported;
   byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
-  byId('desktop-setting').hidden = !canAddToDesktop;
+  byId('hotkey-now').hidden = !hotkey;
+  byId('hotkey-now').textContent = hotkey?.replaceAll('+', ' ') ?? '';
+  byId('choose-hotkey').textContent = hotkey ? 'Change' : 'Choose';
+  byId('add-to-desktop').hidden = !canAddToDesktop;
+  byId('desktop-added').hidden = canAddToDesktop;
+  byId('keyword-example').textContent = (mostUsed(links, 1)[0] ?? links[0])?.code ?? 'github';
   byId('toggle-automatic').setAttribute('aria-checked', String(automaticBackup.isEnabled));
   const last = automaticBackup.last ? ` Last one: ${dayText(new Date(`${automaticBackup.last}T00:00`))}.` : '';
   byId('automatic-note').textContent = `${automaticBackup.isEnabled ? 'One file a week.' : 'Off. It saves one file a week.'}${last}`;
   byId('automatic-note').title = automaticBackup.folder;
+}
+
+function renderPressedKeys(keys) {
+  pressedKeys = keys;
+  byId('hotkey-keys').textContent = keys.replaceAll('+', ' ') || 'Press the keys';
+  byId('save-hotkey').disabled = !/^\w+\+\w+\+(Shift\+)?[A-Z0-9]$/.test(keys);
+}
+
+function showHotkey() {
+  renderPressedKeys('');
+  byId('remove-hotkey').hidden = !hotkey;
+  showError(byId('hotkey-dialog'), null);
+  byId('hotkey-dialog').showModal();
+}
+
+function readKeys(event) {
+  const key = String.fromCharCode(event.keyCode);
+  const isCharacter = /[A-Z0-9]/.test(key);
+  if (!isCharacter && event.key !== 'Control' && event.key !== 'Alt') {
+    return;
+  }
+
+  event.preventDefault();
+  renderPressedKeys([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', isCharacter && key]
+    .filter(Boolean).join('+'));
+  showError(byId('hotkey-dialog'), isCharacter && byId('save-hotkey').disabled
+    ? `${pressedKeys.replaceAll('+', ' ')} is not enough. Hold at least two of Ctrl, Alt and Shift too.`
+    : null);
+}
+
+async function changeHotkey(change, message) {
+  try {
+    await change();
+    hotkey = (await api.getHotkey()).keys;
+    byId('hotkey-dialog').close();
+    renderSettings();
+    showToast(message);
+  } catch (error) {
+    showError(byId('hotkey-dialog'), error.message);
+  }
+}
+
+function showKeyword() {
+  byId('keyword-url').textContent = `${location.origin}/%s`;
+  byId('keyword-dialog').showModal();
+}
+
+function showBookmark() {
+  byId('bookmark-page').textContent = location.origin;
+  showError(byId('bookmark-dialog'), null);
+  byId('bookmark-dialog').showModal();
+}
+
+async function copyText(button) {
+  try {
+    await navigator.clipboard.writeText(byId(button.dataset.copy).textContent);
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  } catch {
+    getSelection().selectAllChildren(byId(button.dataset.copy));
+  }
 }
 
 async function loadAutomaticBackup() {
@@ -871,9 +940,13 @@ function commandNote() {
       ? `Paste the address to open with ${location.host}/${code}`
       : 'Paste the address above. If you leave the name empty, Piccino takes it from the site.';
   }
-  const saved = links.find(link => sameAddress(link.targetUrl, toAddress(text)));
+  const address = suggestionFor === text && cleanAddress ? cleanAddress : toAddress(text);
+  const saved = links.find(link => sameAddress(link.targetUrl, address));
   if (saved) {
     return `You already saved this address as /${saved.code}.`;
+  }
+  if (address !== toAddress(text)) {
+    return `Tracking removed from the address: ${address.replace(/^https?:\/\/(www\.)?/i, '')}`;
   }
   return code ? `You will open it with ${location.host}/${code}` : 'Piccino takes the short name from the site.';
 }
@@ -881,6 +954,7 @@ function commandNote() {
 function clearCommand() {
   isCreating = false;
   suggestionFor = '';
+  cleanAddress = '';
   activeResult = 0;
   createTagId = null;
   for (const field of [commandText, commandCode, commandTitle]) {
@@ -913,10 +987,12 @@ async function suggest() {
   }
 
   suggestionFor = text;
-  const suggestion = await api.suggestLink(toAddress(text)).catch(() => ({ code: '', title: '' }));
+  cleanAddress = '';
+  const suggestion = await api.suggestLink(toAddress(text)).catch(() => ({ code: '', title: '', targetUrl: toAddress(text) }));
   if (suggestionFor !== text) {
     return;
   }
+  cleanAddress = suggestion.targetUrl;
   for (const [field, value] of [[commandCode, suggestion.code], [commandTitle, suggestion.title]]) {
     if (!field.dataset.typed) {
       field.value = value;
@@ -1216,6 +1292,13 @@ byId('open-settings').addEventListener('click', () => {
   loadAutomaticBackup().catch(() => {});
 });
 
+byId('set-up-keyword').addEventListener('click', showKeyword);
+
+byId('set-up-bookmark').addEventListener('click', showBookmark);
+
+
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', () => copyText(button)));
+
 byId('toggle-automatic').addEventListener('click', toggleAutomaticBackup);
 
 byId('import-bookmarks').addEventListener('click', showImport);
@@ -1225,6 +1308,11 @@ byId('save-backup').addEventListener('click', saveBackup);
 byId('restore-backup').addEventListener('click', () => byId('backup-file').click());
 
 byId('toggle-startup').addEventListener('click', toggleStartup);
+byId('choose-hotkey').addEventListener('click', showHotkey);
+byId('hotkey-dialog').addEventListener('keydown', readKeys);
+byId('save-hotkey').addEventListener('click', () =>
+  changeHotkey(() => api.setHotkey(pressedKeys), `${pressedKeys.replaceAll('+', ' ')} now opens Piccino`));
+byId('remove-hotkey').addEventListener('click', () => changeHotkey(api.removeHotkey, 'Keyboard shortcut removed'));
 
 byId('add-to-desktop').addEventListener('click', addToDesktop);
 
@@ -1382,7 +1470,7 @@ const saveBookmark = byId('save-bookmark');
 saveBookmark.href = `javascript:void open('${location.origin}/%23url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank','noopener')`;
 saveBookmark.addEventListener('click', event => {
   event.preventDefault();
-  showToast('Clicking it here isn\'t enough: drag it onto the bookmarks bar.', true);
+  showError(byId('bookmark-dialog'), 'Clicking it here isn\'t enough: drag it onto the bookmarks bar.');
 });
 
 const openedAddress = ['/', '/index.html'].includes(location.pathname) ? null : readAddress(location.pathname);
@@ -1538,4 +1626,5 @@ if (openedAddress) {
 }
 addEventListener('hashchange', openSharedPage);
 api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; renderSettings(); }, () => {});
+api.getHotkey().then(value => { hotkey = value.keys; renderSettings(); }, () => {});
 api.getStartup().then(value => { startup = value; renderSettings(); }, () => {});

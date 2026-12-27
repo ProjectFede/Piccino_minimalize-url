@@ -54,7 +54,7 @@ public class LinkService(PiccinoDbContext db)
         var title = uri.HostNameType == UriHostNameType.Dns && !name.StartsWith("xn--")
             ? char.ToUpperInvariant(name[0]) + name[1..]
             : uri.Host;
-        return new(await GenerateCodeAsync(url), title);
+        return new(await GenerateCodeAsync(url), title, RemoveTracking(url));
     }
 
     public async Task<string?> FindSimilarAsync(string name)
@@ -87,7 +87,7 @@ public class LinkService(PiccinoDbContext db)
         };
         db.ShortLinks.Add(link);
 
-        return (await SaveAsync(link, request), link);
+        return (await SaveAsync(link, request with { TargetUrl = RemoveTracking(request.TargetUrl!) }), link);
     }
 
     public async Task<ImportResult> ImportAsync(LinkRequest[] requests)
@@ -399,6 +399,22 @@ public class LinkService(PiccinoDbContext db)
         var builder = new UriBuilder(url);
         builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
         return builder.Uri.AbsoluteUri;
+    }
+
+    private static string RemoveTracking(string url)
+    {
+        var end = url.IndexOf('#') is var hash and >= 0 ? hash : url.Length;
+        var start = url.IndexOf('?');
+        if (start < 0 || start > end)
+        {
+            return url;
+        }
+
+        var parameters = url[(start + 1)..end].Split('&');
+        var kept = parameters.Where(p => !p.StartsWith("utm_", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return kept.Length == parameters.Length
+            ? url
+            : $"{url[..start]}{(kept.Length > 0 ? "?" : "")}{string.Join('&', kept)}{url[end..]}";
     }
 
     private static string ToAsciiUrl(string url)

@@ -9,7 +9,7 @@ namespace Piccino.Controllers;
 public partial class RedirectController(LinkService links, GroupService groups) : ControllerBase
 {
     [HttpGet("/{code:regex(^[[a-zA-Z0-9-]]+$)}")]
-    [HttpGet("/{code:regex(^(?!(api|openapi|scalar)$)[[a-zA-Z0-9-]]+(|%2F.*)$)}/{**extra}")]
+    [HttpGet("/{code:regex(^(?!(api|openapi|scalar)$)[[a-zA-Z0-9-]]+(|( |%2F).*)$)}/{**extra}")]
     [ResponseCache(NoStore = true)]
     public async Task<IActionResult> Open()
     {
@@ -67,9 +67,9 @@ public partial class RedirectController(LinkService links, GroupService groups) 
         var extra = path[(separator.Index + separator.Length)..];
         return (
             Uri.UnescapeDataString(path[1..separator.Index]),
-            separator.Value == "/" ? extra : SeparatorPattern().Replace(extra, "/"));
+            separator.Value == "/" ? extra : extra.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase));
     }
 
-    [GeneratedRegex("/|%2F", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("/|%2F|%20", RegexOptions.IgnoreCase)]
     private static partial Regex SeparatorPattern();
 }

@@ -74,8 +74,23 @@ public class CreateLinkTests : ApiTest
         {
             var suggestion = await Client.GetFromJsonAsync<LinkSuggestion>($"/api/links/suggestion?url={Uri.EscapeDataString(url)}");
 
-            Assert.Equal(new(code, title), suggestion);
+            Assert.Equal(new(code, title, url), suggestion);
             Assert.Equal(code, (await CreateAsync(Request(url: url))).Code);
+        }
+    }
+
+    [Fact]
+    public async Task Removes_tracking_from_new_addresses()
+    {
+        foreach (var (url, expected) in new[]
+        {
+            ("https://example.com/?utm_source=mail&id=1&UTM_medium=x#top", "https://example.com/?id=1#top"),
+            ("https://example.com/a?utm_source=mail", "https://example.com/a"),
+            ("https://example.com/#/page?utm_source=mail", "https://example.com/#/page?utm_source=mail"),
+            ("https://example.com/?my_utm_id=1", "https://example.com/?my_utm_id=1")
+        })
+        {
+            Assert.Equal(expected, (await CreateAsync(Request(url: url))).TargetUrl);
         }
     }
 

@@ -30,6 +30,7 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
             ("https://café.example/déjà", "/b", "https://xn--caf-dma.example/d%C3%A9j%C3%A0/b"),
             ("https://example.com/a", "/a%20b%3Fc%23d%25", "https://example.com/a/a%20b%3Fc%23d%25"),
             ("https://example.com/a", "%2Fb%2fc", "https://example.com/a/b/c"),
+            ("https://example.com/a", "%20b%20c%2Fd", "https://example.com/a/b%20c/d"),
             ("https://example.com", "//other.com", "https://example.com/other.com"),
             ("https://example.com", "/@other.com", "https://example.com/@other.com"),
             ("https://example.com", "%2F%2Fother.com", "https://example.com/other.com")

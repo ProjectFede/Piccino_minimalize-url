@@ -56,6 +56,9 @@ export const deleteTag = id => send(`/tags/${id}`, 'DELETE');
 
 export const canCreateShortcut = () => json('/shortcut');
 export const createShortcut = () => send('/shortcut', 'PUT');
+export const getHotkey = () => json('/shortcut/hotkey');
+export const setHotkey = keys => send('/shortcut/hotkey', 'PUT', { keys });
+export const removeHotkey = () => send('/shortcut/hotkey', 'DELETE');
 export const getStartup = () => json('/startup');
 export const startWithWindows = on => send('/startup', on ? 'PUT' : 'DELETE');
 export const turnOff = () => send('/shutdown', 'PUT');
