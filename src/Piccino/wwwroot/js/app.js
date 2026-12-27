@@ -71,6 +71,7 @@ let bookmarks = [];
 let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
 let menuButton = null;
+let deletion = null;
 let draggedCard = null;
 
 const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
@@ -221,6 +222,7 @@ function renderPinned() {
 function renderGroups() {
   byId('group-list').replaceChildren(...groups.map(group => groupRow(group, links, {
     onSave: value => submit(groupsDialog, null, async () => {
+      await finishDelete();
       await api.updateGroup(group.id, value);
       await refresh();
     }),
@@ -302,6 +304,7 @@ async function refresh() {
     return;
   }
 
+  hideDeleted();
   if (section !== 'review' && section !== 'settings' && !currentTag() && !currentGroup()) {
     section = 'all';
   }
@@ -313,6 +316,15 @@ async function refresh() {
   renderGroups();
   renderCommand();
   restoreFocus(focusedKey);
+}
+
+function hideDeleted() {
+  const link = links.find(item => item.id === deletion?.link.id);
+  if (link) {
+    links = links.filter(item => item !== link);
+    groups = groups.map(group => ({ ...group, linkIds: group.linkIds.filter(id => id !== link.id) }));
+    tags = tags.map(tag => (tag.id === link.tag?.id ? { ...tag, linkCount: tag.linkCount - 1 } : tag));
+  }
 }
 
 function resetFilters() {
@@ -417,6 +429,7 @@ function showGroups(onCreated = null) {
 }
 
 async function addToGroup(group, ids) {
+  await finishDelete();
   await api.updateGroup(group.id, { name: group.name, linkIds: [...new Set([...group.linkIds, ...ids])] });
   stopSelecting();
   await refresh();
@@ -425,6 +438,7 @@ async function addToGroup(group, ids) {
 
 async function removeFromGroup(group, link) {
   try {
+    await finishDelete();
     await api.updateGroup(group.id, { name: group.name, linkIds: group.linkIds.filter(id => id !== link.id) });
     await refresh();
     showToast(`/${link.code} removed from /${group.name}`);
@@ -460,6 +474,7 @@ function chooseGroup(button, ids) {
 
 async function openGroup(id) {
   try {
+    await finishDelete();
     const { opened, skipped } = await api.openGroup(id);
     await refresh();
     showToast(`${linkCount(opened)} opened${skipped ? `, ${skipped} skipped` : ''}`, opened === 0);
@@ -504,7 +519,9 @@ async function saveBackup() {
 
 async function restoreBackup(text) {
   try {
-    const { added, skipped } = await api.restoreBackup(JSON.parse(text));
+    const backup = JSON.parse(text);
+    await finishDelete();
+    const { added, skipped } = await api.restoreBackup(backup);
     resetFilters();
     await refresh();
     showToast(`${linkCount(added)} restored${skipped ? `, ${skipped} already there` : ''}`);
@@ -568,16 +585,52 @@ function askToConfirm({ title, text, button, run }) {
 function showDelete(link) {
   askToConfirm({
     title: `Delete /${link.code}?`,
-    text: 'The link and its clicks will be permanently deleted.',
+    text: 'You can undo it for 10 seconds. After that, the link and its clicks are gone.',
     button: 'Delete',
-    run: async () => {
-      await api.deleteLink(link.id);
+    run: () => {
       deleteDialog.close();
-      await refresh();
-      showToast(`Link /${link.code} deleted`);
+      return deleteLink(link);
     }
   });
 }
+
+async function deleteLink(link) {
+  await finishDelete();
+  const end = Date.now() + 10000;
+  const countDown = () => {
+    const seconds = Math.ceil((end - Date.now()) / 1000);
+    byId('undo-seconds').textContent = `${Math.max(0, seconds)}s`;
+    if (seconds <= 0) {
+      finishDelete();
+    }
+  };
+  deletion = { link, timer: setInterval(countDown, 200) };
+  countDown();
+  byId('undo-text').textContent = `Deleted /${link.code}`;
+  byId('undo').hidden = false;
+  await refresh();
+}
+
+function finishDelete() {
+  if (!deletion) {
+    return;
+  }
+
+  clearInterval(deletion.timer);
+  byId('undo').hidden = true;
+  deletion.finished ??= (async () => {
+    const { id } = deletion.link;
+    const error = await api.deleteLink(id).then(() => null, reason => reason);
+    deletion = null;
+    if (error && error.status !== 404) {
+      await refresh();
+      showToast(error.message, true);
+    }
+  })();
+  return deletion.finished;
+}
+
+const finishDeleteOf = code => (deletion?.link.code.toLowerCase() === code.trim().toLowerCase() ? finishDelete() : null);
 
 async function runBulk(action, message) {
   try {
@@ -630,6 +683,7 @@ async function reactivate(link) {
 
 async function savePinned(ids, message) {
   try {
+    await finishDelete();
     await api.pinLinks(ids);
     localStorage.setItem('pin-tip', 'done');
     await refresh();
@@ -873,6 +927,7 @@ command.addEventListener('submit', event => {
 
   submit(command, command.querySelector('[type="submit"]'), async () => {
     const text = commandText.value.trim();
+    await finishDeleteOf(commandCode.value);
     const link = await api.createLink({
       targetUrl: text && toAddress(text),
       code: commandCode.value,
@@ -957,6 +1012,7 @@ editForm.addEventListener('submit', event => {
       expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
       acceptsExtra: fields.acceptsExtra.checked
     };
+    await finishDeleteOf(values.code);
     const link = await api.updateLink(openLink.id, values);
     selectedId = link.id;
     editDialog.close();
@@ -1012,6 +1068,7 @@ importForm.addEventListener('submit', event => {
   event.preventDefault();
   submit(importDialog, event.submitter, async () => {
     const boxes = [...byId('import-list').querySelectorAll('input')];
+    await finishDelete();
     const { added, skipped } = await api.importLinks(bookmarks.filter((_, index) => boxes[index].checked));
     importDialog.close();
     resetFilters();
@@ -1131,6 +1188,16 @@ byId('restore-backup').addEventListener('click', () => byId('backup-file').click
 byId('toggle-startup').addEventListener('click', toggleStartup);
 
 byId('add-to-desktop').addEventListener('click', addToDesktop);
+
+byId('undo-delete').addEventListener('click', async () => {
+  const { link, timer } = deletion;
+  clearInterval(timer);
+  deletion = null;
+  byId('undo').hidden = true;
+  selectedId = link.id;
+  await refresh();
+  showToast(`Link /${link.code} is back`);
+});
 
 byId('delete-confirm').addEventListener('click', event => {
   submit(deleteDialog, event.currentTarget, confirmAction);

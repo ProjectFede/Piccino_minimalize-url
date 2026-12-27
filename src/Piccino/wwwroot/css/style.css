@@ -1854,6 +1854,39 @@ h3 {
   background: var(--error);
 }
 
+#undo {
+  gap: 18px;
+  width: max-content;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+#undo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#undo:not([hidden]) + #toast {
+  bottom: 84px;
+}
+
+#undo-seconds {
+  display: inline-block;
+  min-width: 27px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+#undo-delete {
+  flex: none;
+  padding: 5px 12px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 7px;
+  color: #ffffff;
+  font-weight: 600;
+}
+
 @container main (max-width: 1052px) {
   .command-fields {
     grid-template-columns: 190px minmax(0, 1fr) 150px auto;
