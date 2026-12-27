@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  checkNote, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
+  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
 import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
@@ -71,6 +71,7 @@ let addableLinks = [];
 let bookmarks = [];
 let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
+let automaticBackup = { isEnabled: false, last: null, folder: '' };
 let menuButton = null;
 let deletion = null;
 
@@ -192,6 +193,27 @@ function renderSettings() {
   byId('startup-setting').hidden = !startup.isSupported;
   byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
   byId('desktop-setting').hidden = !canAddToDesktop;
+  byId('toggle-automatic').setAttribute('aria-checked', String(automaticBackup.isEnabled));
+  const last = automaticBackup.last ? ` Last one: ${dayText(new Date(`${automaticBackup.last}T00:00`))}.` : '';
+  byId('automatic-note').textContent = `${automaticBackup.isEnabled ? 'One file a week.' : 'Off. It saves one file a week.'}${last}`;
+  byId('automatic-note').title = automaticBackup.folder;
+}
+
+async function loadAutomaticBackup() {
+  automaticBackup = await api.getAutomaticBackup();
+  renderSettings();
+}
+
+async function toggleAutomaticBackup() {
+  try {
+    await api.saveAutomatically(!automaticBackup.isEnabled);
+    await loadAutomaticBackup();
+    showToast(automaticBackup.isEnabled
+      ? 'On: Piccino saves a backup every week and keeps the last 4'
+      : 'Off: remember to save a backup yourself');
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function renderBulk(visible) {
@@ -1189,7 +1211,12 @@ byId('check-links').addEventListener('click', checkLinks);
 
 byId('manage-groups').addEventListener('click', () => showGroups());
 
-byId('open-settings').addEventListener('click', () => openSection('settings'));
+byId('open-settings').addEventListener('click', () => {
+  openSection('settings');
+  loadAutomaticBackup().catch(() => {});
+});
+
+byId('toggle-automatic').addEventListener('click', toggleAutomaticBackup);
 
 byId('import-bookmarks').addEventListener('click', showImport);
 

@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 var databasePath = builder.Configuration["DatabasePath"] ?? Path.Combine(
     Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Piccino", "piccino.db");
+var dataFolder = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
 var connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
 
 builder.Services.AddControllers()
@@ -36,12 +37,15 @@ builder.Services.AddHttpClient(LinkChecker.ClientName, client =>
     })
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
     .RemoveAllLoggers();
+builder.Services.AddSingleton(services =>
+    ActivatorUtilities.CreateInstance<AutomaticBackup>(services, Path.Combine(dataFolder, "backups")));
+builder.Services.AddHostedService(services => services.GetRequiredService<AutomaticBackup>());
 builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<Browser>();
 
 var app = builder.Build();
 
-Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
+Directory.CreateDirectory(dataFolder);
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<PiccinoDbContext>().Database.Migrate();

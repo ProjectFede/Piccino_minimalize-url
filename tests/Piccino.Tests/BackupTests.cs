@@ -49,6 +49,53 @@ public class BackupTests : ApiTest
     }
 
     [Fact]
+    public async Task Saves_a_file_every_week_and_keeps_the_last_four()
+    {
+        var monday = new DateOnly(2026, 12, 28);
+        string[] Files() => Directory.Exists(AutomaticBackup.Folder)
+            ? [.. Directory.GetFiles(AutomaticBackup.Folder, "*.json").Select(f => Path.GetFileName(f)).Order()]
+            : [];
+
+        await AutomaticBackup.EnableAsync();
+        Assert.Empty(Files());
+
+        await CreateAsync(Request("a"));
+        await AutomaticBackup.RunAsync(monday);
+        await AutomaticBackup.RunAsync(monday.AddDays(6));
+        Assert.Equal(["piccino-2026-12-28.json"], Files());
+        Assert.Equal(
+            await Client.GetStringAsync("/api/backup"),
+            await File.ReadAllTextAsync(Path.Combine(AutomaticBackup.Folder, "piccino-2026-12-28.json")));
+
+        for (var week = 1; week <= 4; week++)
+        {
+            await AutomaticBackup.RunAsync(monday.AddDays(7 * week));
+        }
+
+        Assert.Equal(
+            ["piccino-2027-01-04.json", "piccino-2027-01-11.json", "piccino-2027-01-18.json", "piccino-2027-01-25.json"], Files());
+    }
+
+    [Fact]
+    public async Task Automatic_backup_is_off_until_you_turn_it_on()
+    {
+        await CreateAsync(Request("a"));
+
+        await AutomaticBackup.RunAsync(DateOnly.FromDateTime(DateTime.Now));
+        Assert.Equal(
+            new(false, null, AutomaticBackup.Folder),
+            await Client.GetFromJsonAsync<AutomaticBackupResponse>("/api/backup/automatic"));
+
+        await Client.PutAsync("/api/backup/automatic", null);
+        Assert.Equal(
+            new(true, DateOnly.FromDateTime(DateTime.Now), AutomaticBackup.Folder),
+            await Client.GetFromJsonAsync<AutomaticBackupResponse>("/api/backup/automatic"));
+
+        await Client.DeleteAsync("/api/backup/automatic");
+        Assert.False(AutomaticBackup.IsEnabled);
+    }
+
+    [Fact]
     public async Task Rejects_invalid_files()
     {
         string[] files =

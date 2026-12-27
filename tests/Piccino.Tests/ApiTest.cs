@@ -112,6 +112,8 @@ public abstract class ApiTest : IDisposable
 
     protected FakeSites Sites => _factory.Sites;
 
+    protected AutomaticBackup AutomaticBackup => _factory.Services.GetRequiredService<AutomaticBackup>();
+
     protected static LinkRequest Request(
         string? code = null,
         string? url = "https://example.com",
