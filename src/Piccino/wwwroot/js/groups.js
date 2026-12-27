@@ -30,7 +30,7 @@ export function groupPage(group, links, { onAdd, onOpen, onRemove }) {
     chosen.length
       ? element('ul', { class: 'box rows' }, ...chosen.map(link => groupLinkRow(link, () => onRemove(link))))
       : element('p', { class: 'box empty' }, 'This group is empty. Add the links you want to open together.'),
-    chosen.length ? element('p', { class: 'muted' }, 'Links open from top to bottom.') : null
+    chosen.length ? element('p', { class: 'muted' }, 'Links open from top to bottom. Drag them to change the order.') : null
   ].filter(Boolean);
 }
 

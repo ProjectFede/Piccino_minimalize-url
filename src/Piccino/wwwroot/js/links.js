@@ -128,8 +128,18 @@ export function reviewRow(link, { onExtend, onDelete }) {
 
 export function groupLinkRow(link, onRemove) {
   const { title, url } = names(link);
-  return element('li', { class: 'group-row' },
-    codeLink(link),
+  const code = codeLink(link);
+  code.draggable = false;
+  return element('li', { class: 'group-row', draggable: 'true', 'data-id': link.id },
+    element('button', {
+      type: 'button',
+      class: 'group-grip',
+      title: 'Drag to move, or press ↑ ↓',
+      'aria-label': `Move /${link.code}`,
+      'aria-keyshortcuts': 'ArrowUp ArrowDown',
+      'data-key': `move-${link.id}`
+    }, icon('grip')),
+    code,
     rowText(title, link.isActive ? url : `No longer opens: ${endReason(link)}`),
     element('button', {
       type: 'button',

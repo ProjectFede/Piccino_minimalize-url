@@ -387,8 +387,20 @@ body {
 }
 
 .group-row {
-  grid-template-columns: 156px minmax(0, 1fr) auto;
+  grid-template-columns: 22px 156px minmax(0, 1fr) auto;
   min-height: 62px;
+}
+
+.group-grip {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: grab;
 }
 
 .review-row .code {
@@ -1013,7 +1025,7 @@ dialog .error {
   text-decoration: line-through;
 }
 
-.quick.dragged {
+.quick.dragged, .group-row.dragged {
   opacity: 0.5;
 }
 
@@ -2013,6 +2025,14 @@ h3 {
 
   .review-row .delete, .group-row .plain {
     grid-column: 3;
+  }
+
+  .group-row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .group-row .row-text {
+    grid-column: 2 / -1;
   }
 }
 
