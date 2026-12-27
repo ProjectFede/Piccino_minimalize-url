@@ -18,7 +18,7 @@ Scrivi `localhost:5211/gh` e si apre il tuo GitHub. Per Windows e Linux, solo su
 
 [English](README.md) · **Italiano**
 
-![Creazione di un link, QR code, filtro per tag e tema scuro](assets/piccino.gif)
+![Ricerca di un link, salvataggio di uno nuovo, apertura di un gruppo, nome scritto male e tema chiaro](assets/piccino.gif)
 
 </div>
 
@@ -45,7 +45,7 @@ Puoi anche:
 - **Aggiornare un indirizzo che cambia.** Lo correggi una volta e continui a scrivere lo stesso nome.
 - **Dare una scadenza** ai link che ti servono per poco, come quelli di un corso: dopo la data scelta non si aprono più.
 - **Passare una pagina al tuo telefono.** Il QR code contiene l'indirizzo originale e non quello breve, quindi il telefono la apre anche senza Piccino.
-- **Fare ordine.** Le statistiche mostrano quali link usi davvero e quali non apri mai.
+- **Fare ordine.** Piccino ti mostra i link che non funzionano più e quelli che non apri mai.
 
 ## Avvio
 
@@ -54,12 +54,51 @@ Puoi anche:
 1. Scarica lo zip dall'[ultima release](https://github.com/ProjectFede/Piccino/releases/latest) ed estrailo.
 2. Apri `Piccino.exe`: Piccino si apre in una finestra sua, usando Edge o Chrome. Non serve installare .NET.
 
-I nomi brevi funzionano anche dopo aver chiuso la finestra. Per spegnere Piccino usa il pulsante di accensione in alto. L'app non è firmata, quindi la prima volta Windows può mostrare un avviso.
+I nomi brevi funzionano anche dopo aver chiuso la finestra. Per spegnere Piccino premi "Stop" in Settings. L'app non è firmata, quindi la prima volta Windows può mostrare un avviso.
 
 ### App per Linux
 
-1. Scarica il file `.tar.gz` dall'[ultima release](https://github.com/ProjectFede/Piccino/releases/latest) ed estrailo.
-2. Esegui `./Piccino` nella sua cartella: la pagina si apre nel browser. Non serve installare .NET.
+Per PC a 64 bit (x64), provata su Ubuntu 22.04. Non serve installare .NET.
+
+1. Scarica il file `.tar.gz` dall'[ultima release](https://github.com/ProjectFede/Piccino/releases/latest) ed estrailo nella tua cartella personale.
+2. Avvia Piccino: la pagina si apre nel browser.
+
+   ```bash
+   cd ~/Piccino
+   ./Piccino
+   ```
+
+I nomi brevi funzionano finché il terminale resta aperto. Per spegnere Piccino premi "Stop" in Settings.
+
+<details>
+<summary><b>Avvio automatico, aggiornamento e rimozione su Linux</b></summary>
+
+**Avvio automatico**
+
+1. Crea il file `~/.config/systemd/user/piccino.service`:
+
+   ```ini
+   [Unit]
+   Description=Piccino
+
+   [Service]
+   ExecStart=%h/Piccino/Piccino --OpenBrowser=false
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+2. Attivalo, poi apri [localhost:5211](http://localhost:5211):
+
+   ```bash
+   systemctl --user enable --now piccino
+   ```
+
+**Aggiornare:** spegni Piccino e sostituisci la cartella. I link restano.
+
+**Rimuovere:** se hai attivato l'avvio automatico, esegui `systemctl --user disable --now piccino` ed elimina il file del servizio. Poi elimina `~/Piccino` e `~/.net/Piccino`. Per cancellare anche i link elimina `~/.local/share/Piccino`.
+
+</details>
 
 ### Dal codice
 
@@ -84,23 +123,35 @@ Per spegnerlo premi `Ctrl+C` nel terminale. Il database si crea da solo al primo
 
 ## Cosa fa
 
-- **Nomi brevi** scelti da te o ricavati dal sito: `github.com` diventa `/github`. Se ne scrivi uno che non esiste, Piccino ti propone di crearlo.
-- **Gruppi** che aprono più link insieme: `/mattina` apre posta, calendario e ticket.
-- **Ricerca rapida**: scrivi qualche lettera e premi Invio per aprire il primo risultato.
-- **Link più usati** sempre in alto, e un riepilogo di quelli che non apri mai.
-- **Statistiche** con i clic degli ultimi 30 giorni.
-- **Scadenza e limite di clic**, da attivare solo sui link che vuoi.
-- **Tag colorati**, ricerca, filtri e ordinamento.
-- **Selezione multipla** per eliminare più link o cambiarne il tag insieme.
+**Aprire**
+
+- **Una sola barra per tutto**: scrivi qualche lettera e premi Invio per aprire un link, oppure incolla un indirizzo per salvarlo.
+- **Dalla barra degli indirizzi del browser**: dopo una breve impostazione, `p gh` apre il tuo GitHub.
+- **Parte aggiuntiva**: se la attivi per `/gh`, `localhost:5211/gh/Piccino` apre quella repository.
+- **Gruppi** che aprono più link insieme, nell'ordine che scegli: `/mattina` apre posta, calendario e ticket.
+- **Link fissati**: fino a 5, sempre in alto.
+- **Scorciatoia da tastiera** scelta da te per portare Piccino in primo piano (solo Windows).
+
+![Il gruppo morning, con i link che apre in ordine](assets/groups.png)
+
+**Salvare**
+
+- **Nomi brevi** scelti da te o ricavati dal sito: `github.com` diventa `/github`.
+- **Indirizzi più puliti**: dai link nuovi vengono tolti i parametri di tracciamento `utm_`.
+- **Un pulsante nella barra dei preferiti** che salva la pagina che stai guardando, e **importazione** dei preferiti che hai già.
+- **Tag colorati**, scadenza e limite di clic facoltativi.
 - **QR code** con l'indirizzo originale, da leggere con il telefono o scaricare come immagine.
-- **Importazione dal browser** e pulsante per i preferiti che salva la pagina che stai guardando.
-- **Backup** in un solo file. Il ripristino aggiunge quello che manca e non sovrascrive mai i tuoi link.
-- **Icona sul desktop** e **avvio con Windows** facoltativo (solo Windows).
+
+**Tenere in ordine**
+
+- **Nomi scritti male**: `/trian` ti propone `/trains`, oppure ti permette di crearlo.
+- **Da controllare**: link scaduti, link che non funzionano più e link che non hai mai aperto.
+- **Statistiche**: clic totali e ultimi 7 giorni per ogni link.
+- **Annulla** per 10 secondi dopo aver eliminato un link, e **selezione multipla** per modificarne più di uno insieme.
+- **Backup** in un solo file, anche automatico una volta a settimana. Il ripristino non sovrascrive mai i tuoi link.
 - **Tema chiaro e scuro**, con una pagina che si adatta alla finestra.
 
-I gruppi tengono insieme i link che apri nello stesso momento. Lo stesso link può stare in più gruppi:
-
-![Tre gruppi con i loro link: morning, redesign e study](assets/groups.png)
+![La pagina di un nome che non esiste: propone /trains e permette di creare /trian](assets/missing.png)
 
 ## Scelte tecniche
 
@@ -115,7 +166,9 @@ ASP.NET Core con controller, Entity Framework Core con SQLite, xUnit. Il fronten
 
 ## Dati e privacy
 
-Piccino risponde solo su `localhost` e non usa servizi esterni, account o tracciamento. Contatta internet solo quando premi "Check links now": chiede ai siti che hai salvato se la pagina esiste ancora, senza cookie e senza scaricarla. Su Windows i link sono in `%LOCALAPPDATA%\Piccino\piccino.db`: per fare un backup, spegni Piccino e copia quel file.
+Piccino risponde solo su `localhost` e non usa servizi esterni, account o tracciamento. Contatta internet solo quando premi "Check links now": chiede ai siti che hai salvato se la pagina esiste ancora, senza cookie e senza scaricarla.
+
+I link sono in `%LOCALAPPDATA%\Piccino` su Windows e in `~/.local/share/Piccino` su Linux. Per farne una copia premi "Save" in Settings, oppure accendi il backup automatico.
 
 ## Sviluppo
 
