@@ -17,21 +17,6 @@ namespace Piccino.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
-            modelBuilder.Entity("GroupLinks", b =>
-                {
-                    b.Property<int>("LinkGroupId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("LinksId")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("LinkGroupId", "LinksId");
-
-                    b.HasIndex("LinksId");
-
-                    b.ToTable("GroupLinks");
-                });
-
             modelBuilder.Entity("Piccino.Models.DailyClicks", b =>
                 {
                     b.Property<int>("ShortLinkId")
@@ -46,6 +31,25 @@ namespace Piccino.Data.Migrations
                     b.HasKey("ShortLinkId", "Date");
 
                     b.ToTable("DailyClicks");
+                });
+
+            modelBuilder.Entity("Piccino.Models.GroupLink", b =>
+                {
+                    b.Property<int>("LinkGroupId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ShortLinkId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("LinksId");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("LinkGroupId", "ShortLinkId");
+
+                    b.HasIndex("ShortLinkId");
+
+                    b.ToTable("GroupLinks", (string)null);
                 });
 
             modelBuilder.Entity("Piccino.Models.LinkGroup", b =>
@@ -74,6 +78,15 @@ namespace Piccino.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AcceptsExtra")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CheckError")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ClickCount")
                         .HasColumnType("INTEGER");
 
@@ -91,6 +104,12 @@ namespace Piccino.Data.Migrations
 
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsKept")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PinOrder")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("TagId")
                         .HasColumnType("INTEGER");
@@ -140,21 +159,6 @@ namespace Piccino.Data.Migrations
                     b.ToTable("Tags");
                 });
 
-            modelBuilder.Entity("GroupLinks", b =>
-                {
-                    b.HasOne("Piccino.Models.LinkGroup", null)
-                        .WithMany()
-                        .HasForeignKey("LinkGroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Piccino.Models.ShortLink", null)
-                        .WithMany()
-                        .HasForeignKey("LinksId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Piccino.Models.DailyClicks", b =>
                 {
                     b.HasOne("Piccino.Models.ShortLink", null)
@@ -162,6 +166,23 @@ namespace Piccino.Data.Migrations
                         .HasForeignKey("ShortLinkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Piccino.Models.GroupLink", b =>
+                {
+                    b.HasOne("Piccino.Models.LinkGroup", null)
+                        .WithMany("Links")
+                        .HasForeignKey("LinkGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Piccino.Models.ShortLink", "Link")
+                        .WithMany()
+                        .HasForeignKey("ShortLinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Link");
                 });
 
             modelBuilder.Entity("Piccino.Models.ShortLink", b =>
@@ -172,6 +193,11 @@ namespace Piccino.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("Piccino.Models.LinkGroup", b =>
+                {
+                    b.Navigation("Links");
                 });
 
             modelBuilder.Entity("Piccino.Models.ShortLink", b =>

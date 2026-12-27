@@ -6,7 +6,7 @@ namespace Piccino.Controllers;
 
 [ApiController]
 [Route("api/links")]
-public class LinksController(LinkService links) : ControllerBase
+public class LinksController(LinkService links, LinkChecker checker) : ControllerBase
 {
     [HttpGet]
     public Task<List<LinkResponse>> GetAll(string? search, LinkStatus? status, string? tag) =>
@@ -18,6 +18,18 @@ public class LinksController(LinkService links) : ControllerBase
         var link = await links.FindAsync(id);
         return link is null ? NotFound() : LinkResponse.From(link);
     }
+
+    [HttpGet("suggestion")]
+    public async Task<ActionResult<LinkSuggestion>> Suggest(string? url) =>
+        LinkRequest.IsValidUrl(url)
+            ? await links.SuggestAsync(url!)
+            : Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Invalid address",
+                detail: "Enter a valid address starting with http:// or https://.");
+
+    [HttpGet("similar")]
+    public async Task<SimilarName> FindSimilar(string? name) => new(await links.FindSimilarAsync(name ?? ""));
 
     [HttpGet("{id:int}/qr")]
     public async Task<IActionResult> GetQrCode(int id)
@@ -60,6 +72,28 @@ public class LinksController(LinkService links) : ControllerBase
     public async Task<IActionResult> ChangeTag(ChangeTagRequest request)
     {
         var result = await links.ChangeTagAsync(request.Ids!, request.TagId);
+        return result == SaveResult.Saved ? NoContent() : SaveError(result);
+    }
+
+    [HttpPut("check")]
+    public async Task<ActionResult<CheckResult>> Check(CancellationToken cancellationToken)
+    {
+        var result = await checker.CheckAsync(cancellationToken);
+        return result is null
+            ? Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "No site answered",
+                detail: "None of your sites answered, so nothing was changed. Check your connection and try again.")
+            : result;
+    }
+
+    [HttpPut("{id:int}/keep")]
+    public async Task<IActionResult> Keep(int id) => await links.KeepAsync(id) ? NoContent() : NotFound();
+
+    [HttpPut("pinned")]
+    public async Task<IActionResult> Pin(PinLinksRequest request)
+    {
+        var result = await links.PinAsync(request.Ids!);
         return result == SaveResult.Saved ? NoContent() : SaveError(result);
     }
 

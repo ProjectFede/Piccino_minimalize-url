@@ -1,32 +1,37 @@
 import * as api from './api.js';
-import { element, icon, showError, showToast } from './dom.js';
+import { findMatches, hasProtocol, looksLikeAddress, matchByName, resultRow, sameAddress, searchRank, toAddress } from './command.js';
+import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
-import { groupItems, groupRow } from './groups.js';
-import { linkDetail, linkRow, mostUsed, quickLink, sparklineScale, summary } from './links.js';
-import { colorPicker, linkCount, tagDot, tagItems, tagRow, unusedColor } from './tags.js';
+import { groupItems, groupPage, groupRow } from './groups.js';
+import {
+  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
+} from './links.js';
+import { findProblem, readAddress, suggestedRow } from './missing.js';
+import { navItem } from './sidebar.js';
+import { sortable } from './sort.js';
+import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
 
 const byId = id => document.getElementById(id);
-const createForm = byId('create-form');
+const command = byId('command');
+const commandText = byId('command-text');
+const commandCode = byId('command-code');
+const commandTitle = byId('command-title');
 const editDialog = byId('edit-dialog');
 const editForm = byId('edit-form');
 const tagsDialog = byId('tags-dialog');
 const tagForm = byId('tag-form');
 const groupsDialog = byId('groups-dialog');
 const groupForm = byId('group-form');
+const addDialog = byId('add-dialog');
+const addForm = byId('add-form');
 const importDialog = byId('import-dialog');
 const importForm = byId('import-form');
-const summaryDialog = byId('summary-dialog');
 const deleteDialog = byId('delete-dialog');
 const qrDialog = byId('qr-dialog');
 const qrImage = byId('qr-image');
 const menu = byId('menu');
 const detail = byId('detail');
-
-const statuses = [
-  { value: 'all', label: 'All', matches: () => true },
-  { value: 'active', label: 'Active', matches: link => link.isActive },
-  { value: 'expired', label: 'Expired', matches: link => !link.isActive }
-];
+const sidebar = byId('sidebar');
 
 const lastExpiry = Number.MAX_SAFE_INTEGER;
 const expiryOrder = link => {
@@ -36,7 +41,8 @@ const expiryOrder = link => {
   return link.expiresAt ? Date.parse(link.expiresAt) : lastExpiry - 1;
 };
 const sorts = [
-  { value: 'clicks', label: 'Most clicked', compare: (a, b) => b.clickCount - a.clickCount },
+  { value: 'clicks', label: 'Most used', compare: (a, b) => b.clickCount - a.clickCount },
+  { value: 'opened', label: 'Last opened', compare: (a, b) => lastOpenedDate(b).localeCompare(lastOpenedDate(a)) },
   { value: 'recent', label: 'Most recent', compare: (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) },
   { value: 'name', label: 'Name A-Z', compare: (a, b) => a.code.localeCompare(b.code, 'en') },
   { value: 'expiring', label: 'Expiring soon', compare: (a, b) => expiryOrder(a) - expiryOrder(b) }
@@ -47,9 +53,14 @@ let tags = [];
 let groups = [];
 let selectedId = null;
 const checkedIds = new Set();
-let status = statuses[0];
-let tagId = null;
+let isSelecting = false;
+let section = 'all';
 let search = '';
+let isCreating = false;
+let suggestionFor = '';
+let cleanAddress = '';
+let similar = { text: '', name: null };
+let activeResult = 0;
 let sort = sorts.find(item => item.value === localStorage.getItem('sort')) ?? sorts[0];
 let createTagId = null;
 let editTagId = null;
@@ -57,50 +68,221 @@ let openLink = null;
 let confirmAction = null;
 let useNewTag = null;
 let useNewGroup = null;
+let addableLinks = [];
 let bookmarks = [];
 let canAddToDesktop = false;
+let hotkey = null;
+let pressedKeys = '';
 let startup = { isSupported: false, isEnabled: false };
+let automaticBackup = { isEnabled: false, last: null, folder: '' };
 let menuButton = null;
+let deletion = null;
+
+const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
+const currentGroup = () => groups.find(group => section === `group-${group.id}`);
 
 function visibleLinks() {
   const text = search.trim().toLowerCase();
+  const tag = currentTag();
   return links
     .filter(link =>
-      status.matches(link)
-      && (tagId === null || link.tag?.id === tagId)
+      (!tag || link.tag?.id === tag.id)
       && [link.code, link.title, link.targetUrl].some(value => value.toLowerCase().includes(text)))
-    .sort((a, b) => (text ? searchRank(a, text) - searchRank(b, text) : 0) || sort.compare(a, b));
+    .sort((a, b) => (text ? searchRank(a.code, text) - searchRank(b.code, text) : 0) || sort.compare(a, b));
 }
 
-function searchRank(link, text) {
-  const code = link.code.toLowerCase();
-  if (code === text) {
-    return 0;
+function openSection(name) {
+  section = name;
+  search = '';
+  stopSelecting();
+  sidebar.hidePopover();
+  render();
+}
+
+function renderSidebar() {
+  const { broken, expired, unused } = linksToReview(links);
+  const reviewCount = broken.length + expired.length + unused.length;
+  const item = (key, label, count, options = {}) => navItem({
+    key, label, count, current: section === key, onSelect: () => openSection(key), ...options
+  });
+
+  byId('nav-main').replaceChildren(
+    item('all', 'All links', links.length),
+    item('review', 'To review', reviewCount, { warning: reviewCount > 0 }));
+  byId('open-settings').ariaCurrent = section === 'settings' ? 'page' : null;
+  byId('nav-groups').replaceChildren(...groups.map(group =>
+    item(`group-${group.id}`, `/${group.name}`, group.linkIds.length)));
+  byId('nav-tags').replaceChildren(...tags.map(tag =>
+    item(`tag-${tag.id}`, tag.name, tag.linkCount, { color: tag.color })));
+}
+
+function renderListHead(visible) {
+  byId('list-title').textContent = search ? `Results for “${search}”` : currentTag()?.name ?? 'All links';
+  byId('clear-search').hidden = !search;
+  byId('list-count').textContent = linkCount(visible.length);
+  byId('sort').replaceChildren(icon('sort'), sort.label);
+}
+
+function renderSection() {
+  const group = currentGroup();
+  byId('list-view').hidden = section === 'review' || section === 'settings' || Boolean(group);
+  byId('review-view').hidden = section !== 'review';
+  byId('group-view').hidden = !group;
+  byId('settings-view').hidden = section !== 'settings';
+
+  if (section === 'review') {
+    renderReview();
   }
-  return code.startsWith(text) ? 1 : 2;
+  if (section === 'settings') {
+    renderSettings();
+  }
+  if (group) {
+    byId('group-view').replaceChildren(...groupPage(group, links, {
+      onAdd: () => showAddLinks(group),
+      onOpen: () => openGroup(group.id),
+      onRemove: link => removeFromGroup(group, link)
+    }));
+  }
 }
 
-function renderFilters() {
-  byId('status-filter').replaceChildren(...statuses.map(item => element('button', {
-    type: 'button',
-    'aria-pressed': String(item === status),
-    'data-key': `status-${item.value}`,
-    onclick: () => { status = item; render(); }
-  }, `${item.label} ${links.filter(item.matches).length}`)));
+function renderReview() {
+  const { broken, expired, unused } = linksToReview(links);
+  const row = (link, options) => reviewRow(link, { onDelete: () => showDelete(link), ...options });
+  const sections = [
+    broken.length ? reviewSection('Not responding', 'The page did not answer in the last check.', broken.map(link =>
+      row(link, { note: checkNote(link), fix: 'Edit address', onFix: () => showEdit(link) }))) : null,
+    expired.length ? reviewSection('Expired', 'They no longer open.', expired.map(link =>
+      row(link, isPastExpiry(link)
+        ? { note: endNote(link), fix: 'Extend', onFix: () => showEdit(link, 'expiresAt') }
+        : { note: endNote(link), fix: 'Raise limit', onFix: () => showEdit(link, 'clickLimit') }))) : null,
+    unused.length ? reviewSection('Never opened', 'Saved more than 7 days ago.', unused.map(link =>
+      row(link, { fix: 'Keep', onFix: () => keep(link) }))) : null
+  ].filter(Boolean);
+  byId('review').replaceChildren(...(sections.length
+    ? sections
+    : [element('p', { class: 'box empty' }, 'Nothing to review. All your links work and you use them.')]));
+}
 
-  const tagFilter = byId('tag-filter');
-  const tagScroll = tagFilter.scrollLeft;
-  tagFilter.replaceChildren(...tags.filter(tag => tag.linkCount > 0).map(tag => element('button', {
-    type: 'button',
-    class: `tag ${tag.color}`,
-    'aria-pressed': String(tag.id === tagId),
-    'data-key': `tag-${tag.id}`,
-    onclick: () => { tagId = tag.id === tagId ? null : tag.id; render(); }
-  }, tag.name)));
-  tagFilter.scrollLeft = tagScroll;
+async function keep(link) {
+  try {
+    await api.keepLink(link.id);
+    await refresh();
+    showToast(`/${link.code} stays. It won't be listed here again.`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
 
-  const sortName = sort.label.charAt(0).toLowerCase() + sort.label.slice(1);
-  byId('sort').replaceChildren(icon('sort'), `Sort: ${sortName}`, icon('chevron'));
+async function checkLinks() {
+  const button = byId('check-links');
+  button.disabled = true;
+  byId('check-label').textContent = 'Checking…';
+  try {
+    const { checked, notResponding } = await api.checkLinks();
+    if (!document.querySelector('dialog[open]')) {
+      await refresh();
+    }
+    showToast(`${linkCount(checked)} checked, ${notResponding ? `${notResponding} not responding` : 'all working'}`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+    byId('check-label').textContent = 'Check links now';
+  }
+}
+
+function renderSettings() {
+  byId('totals').replaceChildren(...totals(links));
+  byId('windows-card').hidden = !startup.isSupported;
+  byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
+  byId('hotkey-now').hidden = !hotkey;
+  byId('hotkey-now').textContent = hotkey?.replaceAll('+', ' ') ?? '';
+  byId('choose-hotkey').textContent = hotkey ? 'Change' : 'Choose';
+  byId('add-to-desktop').hidden = !canAddToDesktop;
+  byId('desktop-added').hidden = canAddToDesktop;
+  byId('keyword-example').textContent = (mostUsed(links, 1)[0] ?? links[0])?.code ?? 'github';
+  byId('toggle-automatic').setAttribute('aria-checked', String(automaticBackup.isEnabled));
+  const last = automaticBackup.last ? ` Last one: ${dayText(new Date(`${automaticBackup.last}T00:00`))}.` : '';
+  byId('automatic-note').textContent = `${automaticBackup.isEnabled ? 'One file a week.' : 'Off. It saves one file a week.'}${last}`;
+  byId('automatic-note').title = automaticBackup.folder;
+}
+
+function renderPressedKeys(keys) {
+  pressedKeys = keys;
+  byId('hotkey-keys').textContent = keys.replaceAll('+', ' ') || 'Press the keys';
+  byId('save-hotkey').disabled = !/^\w+\+\w+\+(Shift\+)?[A-Z0-9]$/.test(keys);
+}
+
+function showHotkey() {
+  renderPressedKeys('');
+  byId('remove-hotkey').hidden = !hotkey;
+  showError(byId('hotkey-dialog'), null);
+  byId('hotkey-dialog').showModal();
+}
+
+function readKeys(event) {
+  const key = String.fromCharCode(event.keyCode);
+  const isCharacter = /[A-Z0-9]/.test(key);
+  if (!isCharacter && event.key !== 'Control' && event.key !== 'Alt') {
+    return;
+  }
+
+  event.preventDefault();
+  renderPressedKeys([event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', isCharacter && key]
+    .filter(Boolean).join('+'));
+  showError(byId('hotkey-dialog'), isCharacter && byId('save-hotkey').disabled
+    ? `${pressedKeys.replaceAll('+', ' ')} is not enough. Hold at least two of Ctrl, Alt and Shift too.`
+    : null);
+}
+
+async function changeHotkey(change, message) {
+  try {
+    await change();
+    hotkey = (await api.getHotkey()).keys;
+    byId('hotkey-dialog').close();
+    renderSettings();
+    showToast(message);
+  } catch (error) {
+    showError(byId('hotkey-dialog'), error.message);
+  }
+}
+
+function showKeyword() {
+  byId('keyword-url').textContent = `${location.origin}/%s`;
+  byId('keyword-dialog').showModal();
+}
+
+function showBookmark() {
+  byId('bookmark-page').textContent = location.origin;
+  showError(byId('bookmark-dialog'), null);
+  byId('bookmark-dialog').showModal();
+}
+
+async function copyText(button) {
+  try {
+    await navigator.clipboard.writeText(byId(button.dataset.copy).textContent);
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  } catch {
+    getSelection().selectAllChildren(byId(button.dataset.copy));
+  }
+}
+
+async function loadAutomaticBackup() {
+  automaticBackup = await api.getAutomaticBackup();
+  renderSettings();
+}
+
+async function toggleAutomaticBackup() {
+  try {
+    await api.saveAutomatically(!automaticBackup.isEnabled);
+    await loadAutomaticBackup();
+    showToast(automaticBackup.isEnabled
+      ? 'On: Piccino saves a backup every week and keeps the last 4'
+      : 'Off: remember to save a backup yourself');
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function renderBulk(visible) {
@@ -110,8 +292,12 @@ function renderBulk(visible) {
     }
   }
 
-  byId('bulk').hidden = checkedIds.size === 0;
+  byId('bulk').hidden = !isSelecting;
+  for (const name of ['bulk-tag', 'bulk-group', 'bulk-delete']) {
+    byId(name).disabled = checkedIds.size === 0;
+  }
   byId('bulk-count').textContent = `${checkedIds.size} selected`;
+  byId('bulk-all-label').textContent = checkedIds.size > 0 && checkedIds.size === visible.length ? 'Select none' : 'Select all';
 }
 
 function renderTagPickers() {
@@ -144,15 +330,21 @@ function renderTags() {
   byId('new-tag-color').replaceChildren(colorPicker('color', unusedColor(tags)));
 }
 
-function renderMostUsed() {
-  const used = mostUsed(links, 8);
-  byId('most-used').hidden = used.length === 0;
-  byId('most-used').replaceChildren(element('strong', {}, 'Most used'), ...used.map(quickLink));
+function renderPinned() {
+  const pinned = pinnedLinks(links);
+  const suggested = mostUsed(links, 5);
+  const isHome = section === 'all' && !search;
+  byId('pinned').hidden = !isHome || pinned.length === 0;
+  byId('pinned').replaceChildren(...pinned.map(quickLink));
+  byId('pin-tip').hidden = !isHome || pinned.length > 0 || suggested.length === 0 || localStorage.getItem('pin-tip') === 'done';
+  byId('pin-tip-links').textContent = suggested.map(link => `/${link.code}`).join('  ');
+  byId('pin-suggested-label').textContent = `Pin ${linkCount(suggested.length)}`;
 }
 
 function renderGroups() {
   byId('group-list').replaceChildren(...groups.map(group => groupRow(group, links, {
     onSave: value => submit(groupsDialog, null, async () => {
+      await finishDelete();
       await api.updateGroup(group.id, value);
       await refresh();
     }),
@@ -172,16 +364,19 @@ function render() {
     ?? visible[0]
     ?? links.find(link => link.id === selectedId)
     ?? [...links].sort(sort.compare)[0];
-  const scale = sparklineScale(links);
 
-  renderMostUsed();
-  renderFilters();
+  renderSidebar();
+  renderPinned();
+  renderListHead(visible);
   renderBulk(visible);
+  renderSection();
 
+  byId('links').hidden = visible.length === 0;
+  byId('links').classList.toggle('selecting', isSelecting);
   byId('links').replaceChildren(...visible.map(link => linkRow(link, {
     selected: link === selected,
+    selecting: isSelecting,
     checked: checkedIds.has(link.id),
-    scale,
     onSelect: () => select(link),
     onCheck: checked => {
       if (checked) {
@@ -190,29 +385,29 @@ function render() {
         checkedIds.delete(link.id);
       }
       render();
-    },
-    onMenu: button => showMenu(button, linkActions(link))
+    }
   })));
 
   byId('empty').hidden = visible.length > 0;
   byId('reset-filters').hidden = links.length === 0;
   byId('empty-text').textContent = links.length === 0
     ? 'You don\'t have any links yet. Create the first one above.'
-    : 'No links match your search.';
+    : search.trim() ? 'No links match your search.' : 'No links with this tag yet.';
 
-  const detailScroll = detail.querySelector('.detail-body')?.scrollTop ?? 0;
+  const detailScroll = detail.scrollTop;
   detail.hidden = !selected;
-  detail.replaceChildren(...(selected ? linkDetail(selected, {
+  detail.replaceChildren(...(selected ? linkDetail(selected, groups.filter(group => group.linkIds.includes(selected.id)), {
     onCopy: () => copy(selected),
+    onPin: () => togglePin(selected),
     onEdit: () => showEdit(selected),
-    onQr: () => showQr(selected),
-    onDelete: () => showDelete(selected),
-    onToggleLimit: () => toggle(selected, 'clickLimit', 'Click limit removed'),
-    onToggleExpiry: () => toggle(selected, 'expiresAt', 'Expiry date removed')
+    onReactivate: () => reactivate(selected),
+    onMore: button => showMenu(button, [
+      { label: 'Show QR code', icon: 'qr', run: () => showQr(selected) },
+      { label: 'Add to group', icon: 'plus', run: () => chooseGroup(button, [selected.id]) },
+      { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(selected) }
+    ])
   }) : []));
-  if (selected) {
-    detail.querySelector('.detail-body').scrollTop = detailScroll;
-  }
+  detail.scrollTop = detailScroll;
 
   restoreFocus(focusedKey);
 }
@@ -231,8 +426,9 @@ async function refresh() {
     return;
   }
 
-  if (!links.some(link => link.tag?.id === tagId)) {
-    tagId = null;
+  hideDeleted();
+  if (section !== 'review' && section !== 'settings' && !currentTag() && !currentGroup()) {
+    section = 'all';
   }
 
   const focusedKey = document.activeElement?.dataset.key;
@@ -240,13 +436,22 @@ async function refresh() {
   renderTagPickers();
   renderTags();
   renderGroups();
+  renderCommand();
   restoreFocus(focusedKey);
 }
 
+function hideDeleted() {
+  const link = links.find(item => item.id === deletion?.link.id);
+  if (link) {
+    links = links.filter(item => item !== link);
+    groups = groups.map(group => ({ ...group, linkIds: group.linkIds.filter(id => id !== link.id) }));
+    tags = tags.map(tag => (tag.id === link.tag?.id ? { ...tag, linkCount: tag.linkCount - 1 } : tag));
+  }
+}
+
 function resetFilters() {
-  status = statuses[0];
-  tagId = null;
-  search = byId('search').value = '';
+  section = 'all';
+  search = '';
 }
 
 function select(link) {
@@ -255,16 +460,6 @@ function select(link) {
   if (detail.getBoundingClientRect().top > innerHeight - 100) {
     detail.scrollIntoView();
   }
-}
-
-function linkActions(link) {
-  return [
-    { label: 'Copy link', icon: 'copy', run: () => copy(link) },
-    { label: 'Edit', icon: 'edit', run: () => showEdit(link) },
-    { label: 'Show QR code', icon: 'qr', run: () => showQr(link) },
-    { label: 'Add to group', icon: 'group', run: () => chooseGroup(menuButton, [link.id]) },
-    { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(link) }
-  ];
 }
 
 function showMenu(button, items) {
@@ -296,14 +491,14 @@ function showMenu(button, items) {
   menu.style.maxHeight = `${below ? spaceBelow : spaceAbove}px`;
   menu.style.top = `${below ? target.bottom + 8 : target.top - menu.offsetHeight - 8}px`;
 
-  const alignRight = button.classList.contains('more') || target.left + menu.offsetWidth > innerWidth - 20;
+  const alignRight = target.left + menu.offsetWidth > innerWidth - 20;
   menu.style.left = `${alignRight ? target.right - menu.offsetWidth : target.left}px`;
   menu.querySelector('button').focus({ preventScroll: true });
 }
 
 async function copy(link) {
   try {
-    await navigator.clipboard.writeText(`${location.origin}/${link.code}`);
+    await navigator.clipboard.writeText(`${location.origin}/${link.path ?? link.code}`);
     showToast(`Link /${link.code} copied`);
   } catch {
     showToast('Your browser doesn\'t allow copying the link.', true);
@@ -318,15 +513,7 @@ function localDateTime(value) {
 function showEdit(link, focus = 'targetUrl') {
   openLink = link;
   byId('edit-title').textContent = `Edit /${link.code}`;
-  byId('edit-submit').textContent = 'Save';
   openEditDialog(link, focus);
-}
-
-function showSave({ targetUrl = '', title = '', code = '' }) {
-  openLink = null;
-  byId('edit-title').textContent = code ? `Create /${code}` : 'Save to Piccino';
-  byId('edit-submit').textContent = 'Create link';
-  openEditDialog({ targetUrl, title, code }, code ? 'targetUrl' : 'code');
 }
 
 function openEditDialog(link, focus) {
@@ -337,6 +524,8 @@ function openEditDialog(link, focus) {
   fields.title.value = link.title;
   fields.clickLimit.value = link.clickLimit ?? '';
   fields.expiresAt.value = link.expiresAt ? localDateTime(link.expiresAt) : '';
+  fields.acceptsExtra.checked = link.acceptsExtra;
+  byId('edit-extra-note').textContent = `/${link.code}/page opens a page inside the address`;
   renderTagPickers();
   showError(editForm, null);
   editDialog.showModal();
@@ -362,10 +551,55 @@ function showGroups(onCreated = null) {
 }
 
 async function addToGroup(group, ids) {
+  await finishDelete();
   await api.updateGroup(group.id, { name: group.name, linkIds: [...new Set([...group.linkIds, ...ids])] });
-  checkedIds.clear();
+  stopSelecting();
   await refresh();
   showToast(`${linkCount(ids.length)} added to /${group.name}`);
+}
+
+async function saveGroupOrder(group, ids, message) {
+  try {
+    await finishDelete();
+    await api.updateGroup(group.id, { name: group.name, linkIds: ids });
+    await refresh();
+    if (message) {
+      showToast(message);
+    }
+  } catch (error) {
+    render();
+    showToast(error.message, true);
+  }
+}
+
+async function removeFromGroup(group, link) {
+  try {
+    await finishDelete();
+    await api.updateGroup(group.id, { name: group.name, linkIds: group.linkIds.filter(id => id !== link.id) });
+    await refresh();
+    showToast(`/${link.code} removed from /${group.name}`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function showAddLinks(group) {
+  addableLinks = links
+    .filter(link => !group.linkIds.includes(link.id))
+    .sort((a, b) => a.code.localeCompare(b.code, 'en'));
+  byId('add-title').textContent = `Add links to /${group.name}`;
+  byId('add-empty').hidden = addableLinks.length > 0;
+  addForm.hidden = addableLinks.length === 0;
+  byId('add-list').replaceChildren(...addableLinks.map(link => choice(`/${link.code}`, link.title)));
+  showError(addDialog, null);
+  renderAddLinks();
+  addDialog.showModal();
+}
+
+function renderAddLinks() {
+  const chosen = byId('add-list').querySelectorAll('input:checked').length;
+  byId('add-submit').textContent = `Add ${linkCount(chosen)}`;
+  byId('add-submit').disabled = chosen === 0;
 }
 
 function chooseGroup(button, ids) {
@@ -376,24 +610,13 @@ function chooseGroup(button, ids) {
 
 async function openGroup(id) {
   try {
+    await finishDelete();
     const { opened, skipped } = await api.openGroup(id);
     await refresh();
     showToast(`${linkCount(opened)} opened${skipped ? `, ${skipped} skipped` : ''}`, opened === 0);
   } catch (error) {
     showToast(error.message, true);
   }
-}
-
-function showSummary() {
-  const { totals, used, unused } = summary(links, link => {
-    summaryDialog.close();
-    resetFilters();
-    select(link);
-  });
-  byId('summary-totals').replaceChildren(...totals);
-  byId('summary-used').replaceChildren(...used);
-  byId('summary-unused').replaceChildren(...unused);
-  summaryDialog.showModal();
 }
 
 function showImport() {
@@ -432,7 +655,9 @@ async function saveBackup() {
 
 async function restoreBackup(text) {
   try {
-    const { added, skipped } = await api.restoreBackup(JSON.parse(text));
+    const backup = JSON.parse(text);
+    await finishDelete();
+    const { added, skipped } = await api.restoreBackup(backup);
     resetFilters();
     await refresh();
     showToast(`${linkCount(added)} restored${skipped ? `, ${skipped} already there` : ''}`);
@@ -446,6 +671,7 @@ async function addToDesktop() {
   try {
     await api.createShortcut();
     canAddToDesktop = false;
+    renderSettings();
     showToast('Piccino icon added to the desktop');
   } catch (error) {
     showToast(error.message, true);
@@ -456,6 +682,7 @@ async function toggleStartup() {
   try {
     await api.startWithWindows(!startup.isEnabled);
     startup = await api.getStartup();
+    renderSettings();
     showToast(startup.isEnabled
       ? 'On: when you turn on your PC, Piccino starts by itself and short names work right away'
       : 'Off: when you turn on your PC, open Piccino yourself to use short names');
@@ -494,21 +721,57 @@ function askToConfirm({ title, text, button, run }) {
 function showDelete(link) {
   askToConfirm({
     title: `Delete /${link.code}?`,
-    text: 'The link and its clicks will be permanently deleted.',
+    text: 'You can undo it for 10 seconds. After that, the link and its clicks are gone.',
     button: 'Delete',
-    run: async () => {
-      await api.deleteLink(link.id);
+    run: () => {
       deleteDialog.close();
-      await refresh();
-      showToast(`Link /${link.code} deleted`);
+      return deleteLink(link);
     }
   });
 }
 
+async function deleteLink(link) {
+  await finishDelete();
+  const end = Date.now() + 10000;
+  const countDown = () => {
+    const seconds = Math.ceil((end - Date.now()) / 1000);
+    byId('undo-seconds').textContent = `${Math.max(0, seconds)}s`;
+    if (seconds <= 0) {
+      finishDelete();
+    }
+  };
+  deletion = { link, timer: setInterval(countDown, 200) };
+  countDown();
+  byId('undo-text').textContent = `Deleted /${link.code}`;
+  byId('undo').hidden = false;
+  await refresh();
+}
+
+function finishDelete() {
+  if (!deletion) {
+    return;
+  }
+
+  clearInterval(deletion.timer);
+  byId('undo').hidden = true;
+  deletion.finished ??= (async () => {
+    const { id } = deletion.link;
+    const error = await api.deleteLink(id).then(() => null, reason => reason);
+    deletion = null;
+    if (error && error.status !== 404) {
+      await refresh();
+      showToast(error.message, true);
+    }
+  })();
+  return deletion.finished;
+}
+
+const finishDeleteOf = code => (deletion?.link.code.toLowerCase() === code.trim().toLowerCase() ? finishDelete() : null);
+
 async function runBulk(action, message) {
   try {
     await action();
-    checkedIds.clear();
+    stopSelecting();
     await refresh();
     showToast(message);
   } catch (error) {
@@ -533,24 +796,47 @@ function showBulkDelete() {
   });
 }
 
+function stopSelecting() {
+  isSelecting = false;
+  checkedIds.clear();
+}
+
 function changeCheckedTag(id) {
   const ids = [...checkedIds];
   return runBulk(() => api.changeTag(ids, id), `Tag changed on ${linkCount(ids.length)}`);
 }
 
-async function toggle(link, field, message) {
-  if (link[field] === null) {
-    showEdit(link, field);
-    return;
-  }
-
+async function reactivate(link) {
+  const field = isPastExpiry(link) ? 'expiresAt' : 'clickLimit';
   try {
     await api.updateLink(link.id, { ...link, tagId: link.tag?.id, [field]: null });
     await refresh();
-    showToast(message);
+    showToast(field === 'expiresAt' ? 'Expiry date removed' : 'Click limit removed');
   } catch (error) {
     showToast(error.message, true);
   }
+}
+
+async function savePinned(ids, message) {
+  try {
+    await finishDelete();
+    await api.pinLinks(ids);
+    localStorage.setItem('pin-tip', 'done');
+    await refresh();
+    if (message) {
+      showToast(message);
+    }
+  } catch (error) {
+    render();
+    showToast(error.message, true);
+  }
+}
+
+function togglePin(link) {
+  const ids = pinnedLinks(links).map(item => item.id);
+  return ids.includes(link.id)
+    ? savePinned(ids.filter(id => id !== link.id), `/${link.code} unpinned`)
+    : savePinned([...ids, link.id], `/${link.code} pinned`);
 }
 
 async function submit(container, button, action) {
@@ -569,22 +855,284 @@ async function submit(container, button, action) {
   }
 }
 
-createForm.addEventListener('submit', event => {
+const commandMode = () => {
+  const text = commandText.value.trim();
+  if (isCreating || hasProtocol(text)) {
+    return 'save';
+  }
+  if (!text) {
+    return 'idle';
+  }
+  return looksLikeAddress(text) && findMatches(text, links, groups).length === 0 ? 'save' : 'find';
+};
+
+function renderCommand() {
+  const mode = commandMode();
+  commandText.placeholder = isCreating ? 'Paste or type the address to save' : 'Find a link by name, or paste an address';
+  byId('command-key').hidden = mode !== 'idle';
+  byId('command-clear').hidden = !commandText.value;
+  byId('new-link').hidden = mode === 'save';
+  byId('paste-address').hidden = mode !== 'save';
+  byId('command-fields').hidden = mode !== 'save';
+  command.classList.toggle('used', mode !== 'idle');
+  renderResults(mode);
+  if (mode === 'save') {
+    byId('command-note').textContent = commandNote();
+  }
+}
+
+function commandMatches() {
+  const text = commandText.value.trim();
+  const matches = findMatches(text, links, groups);
+  return matches.length || similar.text !== text ? matches : matchByName(similar.name, links, groups);
+}
+
+async function findSimilar() {
+  const text = commandText.value.trim();
+  if (commandMode() !== 'find' || findMatches(text, links, groups).length) {
+    return;
+  }
+
+  const { name } = await api.findSimilar(text.replace(/^\//, '')).catch(() => ({ name: null }));
+  if (commandText.value.trim() === text) {
+    similar = { text, name };
+    renderCommand();
+  }
+}
+
+function renderResults(mode) {
+  const matches = mode === 'find' ? commandMatches() : [];
+  const isGuess = matches.length > 0 && similar.text === commandText.value.trim();
+  const shown = matches.slice(0, 5);
+  const matchingLinks = matches.filter(match => match.groupId === undefined && match.path === undefined).length;
+  const deeper = matches.find(match => match.acceptsExtra);
+  activeResult = Math.min(activeResult, Math.max(0, shown.length - 1));
+
+  byId('results').hidden = mode !== 'find';
+  commandText.setAttribute('aria-expanded', String(mode === 'find'));
+  byId('result-list').replaceChildren(...shown.map((match, index) =>
+    resultRow(match, index === activeResult, () => openMatch(match))));
+  if (shown.length) {
+    commandText.setAttribute('aria-activedescendant', `result-${shown[activeResult].key}`);
+  } else {
+    commandText.removeAttribute('aria-activedescendant');
+  }
+  byId('results-tip').textContent = isGuess ? 'Did you mean this one?' : shown.length
+    ? deeper ? `Add words after the name to go deeper: ${deeper.code} page` : ''
+    : 'Nothing found. Paste an address to save a new link.';
+  byId('show-all').hidden = matches.length <= shown.length || matchingLinks === 0;
+  byId('show-all').textContent = `Show all ${linkCount(matchingLinks)}`;
+}
+
+function commandNote() {
+  const text = commandText.value.trim();
+  const code = commandCode.value.trim();
+  const isUsed = [...links.map(link => link.code), ...groups.map(group => group.name)]
+    .some(name => name.toLowerCase() === code.toLowerCase());
+  if (code && isUsed) {
+    return `/${code} is already in use. Choose another name.`;
+  }
+  if (code && !/^[a-z\d-]+$/i.test(code)) {
+    return 'The short name can have only letters, numbers and hyphens.';
+  }
+  if (!looksLikeAddress(text)) {
+    return code
+      ? `Paste the address to open with ${location.host}/${code}`
+      : 'Paste the address above. If you leave the name empty, Piccino takes it from the site.';
+  }
+  const address = suggestionFor === text && cleanAddress ? cleanAddress : toAddress(text);
+  const saved = links.find(link => sameAddress(link.targetUrl, address));
+  if (saved) {
+    return `You already saved this address as /${saved.code}.`;
+  }
+  if (address !== toAddress(text)) {
+    return `Tracking removed from the address: ${address.replace(/^https?:\/\/(www\.)?/i, '')}`;
+  }
+  return code ? `You will open it with ${location.host}/${code}` : 'Piccino takes the short name from the site.';
+}
+
+function clearCommand() {
+  isCreating = false;
+  suggestionFor = '';
+  cleanAddress = '';
+  activeResult = 0;
+  createTagId = null;
+  for (const field of [commandText, commandCode, commandTitle]) {
+    field.value = '';
+    delete field.dataset.typed;
+  }
+  showError(command, null);
+  renderTagPickers();
+  renderCommand();
+}
+
+function startNewLink({ address = '', title = '' } = {}) {
+  clearCommand();
+  openSection('all');
+  isCreating = true;
+  commandText.value = address;
+  commandTitle.value = title;
+  if (title) {
+    commandTitle.dataset.typed = 'true';
+  }
+  renderCommand();
+  suggest();
+  (address ? commandCode : commandText).focus();
+}
+
+async function suggest() {
+  const text = commandText.value.trim();
+  if (commandMode() !== 'save' || !looksLikeAddress(text) || suggestionFor === text) {
+    return;
+  }
+
+  suggestionFor = text;
+  cleanAddress = '';
+  const suggestion = await api.suggestLink(toAddress(text)).catch(() => ({ code: '', title: '', targetUrl: toAddress(text) }));
+  if (suggestionFor !== text) {
+    return;
+  }
+  cleanAddress = suggestion.targetUrl;
+  for (const [field, value] of [[commandCode, suggestion.code], [commandTitle, suggestion.title]]) {
+    if (!field.dataset.typed) {
+      field.value = value;
+    }
+  }
+  renderCommand();
+}
+
+function openMatch(match) {
+  if (match.groupId !== undefined) {
+    openGroup(match.groupId);
+  }
+  setTimeout(clearCommand);
+}
+
+let suggestTimer;
+
+commandText.addEventListener('input', () => {
+  activeResult = 0;
+  showError(command, null);
+  renderCommand();
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(() => {
+    suggest();
+    findSimilar();
+  }, 150);
+});
+
+for (const field of [commandCode, commandTitle]) {
+  field.addEventListener('input', () => {
+    if (field.value) {
+      field.dataset.typed = 'true';
+    } else {
+      delete field.dataset.typed;
+    }
+    showError(command, null);
+    renderCommand();
+  });
+}
+
+commandText.addEventListener('keydown', event => {
+  const matches = commandMode() === 'find' ? commandMatches().slice(0, 5) : [];
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (matches.length === 0) {
+    return;
+  }
+  if (step) {
+    event.preventDefault();
+    activeResult = Math.min(matches.length - 1, Math.max(0, activeResult + step));
+    renderCommand();
+  }
+  if (event.key === 'c' && (event.ctrlKey || event.metaKey) && commandText.selectionStart === commandText.selectionEnd) {
+    event.preventDefault();
+    copy(matches[activeResult]);
+  }
+});
+
+command.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && commandMode() !== 'idle') {
+    event.preventDefault();
+    clearCommand();
+    commandText.focus();
+  }
+});
+
+command.addEventListener('submit', event => {
   event.preventDefault();
-  submit(createForm, event.submitter, async () => {
-    const fields = createForm.elements;
+  const mode = commandMode();
+  if (mode === 'find') {
+    byId('result-list').querySelector('.active')?.click();
+  }
+  if (mode !== 'save') {
+    return;
+  }
+
+  submit(command, command.querySelector('[type="submit"]'), async () => {
+    const text = commandText.value.trim();
+    await finishDeleteOf(commandCode.value);
     const link = await api.createLink({
-      targetUrl: fields.targetUrl.value,
-      code: fields.code.value,
+      targetUrl: text && toAddress(text),
+      code: commandCode.value,
+      title: commandTitle.value,
       tagId: createTagId
     });
-    createForm.reset();
-    createTagId = null;
+    clearCommand();
     selectedId = link.id;
     resetFilters();
     await refresh();
-    showToast(`Link /${link.code} created`);
+    document.querySelector('.link.selected').scrollIntoView({ block: 'nearest' });
+    showToast(`Link /${link.code} saved`);
   });
+});
+
+byId('new-link').addEventListener('click', () => startNewLink());
+
+byId('command-clear').addEventListener('click', () => {
+  if (isCreating) {
+    commandText.value = '';
+    commandText.dispatchEvent(new Event('input'));
+  } else {
+    clearCommand();
+  }
+  commandText.focus();
+});
+
+byId('cancel-link').addEventListener('click', () => {
+  clearCommand();
+  commandText.focus();
+});
+
+byId('paste-address').addEventListener('click', async () => {
+  try {
+    commandText.value = (await navigator.clipboard.readText()).trim();
+    commandText.dispatchEvent(new Event('input'));
+  } catch {
+    showToast('Your browser doesn\'t allow pasting here. Press Ctrl + V.', true);
+  }
+  commandText.focus();
+});
+
+byId('show-all').addEventListener('click', () => {
+  const text = commandText.value.trim().replace(/^\//, '');
+  clearCommand();
+  openSection('all');
+  search = text;
+  render();
+});
+
+byId('clear-search').addEventListener('click', () => {
+  search = '';
+  render();
+  commandText.focus();
+});
+
+document.addEventListener('focusin', event => {
+  byId('results').classList.toggle('closed', !command.contains(event.target));
+});
+
+document.addEventListener('pointerdown', event => {
+  byId('results').classList.toggle('closed', !command.contains(event.target));
 });
 
 editForm.addEventListener('submit', event => {
@@ -604,16 +1152,15 @@ editForm.addEventListener('submit', event => {
       title: fields.title.value,
       tagId: editTagId,
       clickLimit: fields.clickLimit.value ? Number(fields.clickLimit.value) : null,
-      expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null
+      expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
+      acceptsExtra: fields.acceptsExtra.checked
     };
-    const link = openLink ? await api.updateLink(openLink.id, values) : await api.createLink(values);
+    await finishDeleteOf(values.code);
+    const link = await api.updateLink(openLink.id, values);
     selectedId = link.id;
     editDialog.close();
-    if (!openLink) {
-      resetFilters();
-    }
     await refresh();
-    showToast(`Link /${link.code} ${openLink ? 'saved' : 'created'}`);
+    showToast(`Link /${link.code} saved`);
   });
 });
 
@@ -649,10 +1196,22 @@ groupForm.addEventListener('submit', event => {
   });
 });
 
+addForm.addEventListener('change', renderAddLinks);
+
+addForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submit(addDialog, event.submitter, async () => {
+    const boxes = [...byId('add-list').querySelectorAll('input')];
+    await addToGroup(currentGroup(), addableLinks.filter((_, index) => boxes[index].checked).map(link => link.id));
+    addDialog.close();
+  });
+});
+
 importForm.addEventListener('submit', event => {
   event.preventDefault();
   submit(importDialog, event.submitter, async () => {
     const boxes = [...byId('import-list').querySelectorAll('input')];
+    await finishDelete();
     const { added, skipped } = await api.importLinks(bookmarks.filter((_, index) => boxes[index].checked));
     importDialog.close();
     resetFilters();
@@ -684,10 +1243,7 @@ byId('bookmarks-file').addEventListener('change', async event => {
   showError(importDialog, bookmarks.length
     ? null
     : found.length ? 'You have already saved all these bookmarks.' : 'There are no bookmarks in this file.');
-  byId('import-list').replaceChildren(...bookmarks.map(({ title, targetUrl }) => element('li', {},
-    element('label', { class: 'choice' },
-      element('input', { type: 'checkbox', class: 'check' }),
-      element('span', {}, element('strong', {}, title || targetUrl), element('span', { class: 'muted' }, targetUrl))))));
+  byId('import-list').replaceChildren(...bookmarks.map(({ title, targetUrl }) => choice(title || targetUrl, targetUrl)));
   renderImport();
 });
 
@@ -701,29 +1257,74 @@ byId('backup-file').addEventListener('change', async event => {
 byId('qr-download').addEventListener('click', () => submit(qrDialog, null, async () =>
   download(await toPng(qrImage), `piccino-${openLink.code}.png`)));
 
-byId('paste-url').addEventListener('click', async () => {
-  const field = createForm.elements.targetUrl;
-  try {
-    field.value = (await navigator.clipboard.readText()).trim();
-  } catch {
-    showToast('Your browser doesn\'t allow pasting here. Press Ctrl + V.', true);
-  }
-  field.focus();
+byId('pin-suggested').addEventListener('click', () => {
+  const suggested = mostUsed(links, 5);
+  savePinned(suggested.map(link => link.id), `${linkCount(suggested.length)} pinned. Drag them to change the order.`);
 });
 
-byId('open-groups').addEventListener('click', event =>
-  showMenu(event.currentTarget, groupItems(groups, group => openGroup(group.id), () => showGroups())));
+byId('skip-pins').addEventListener('click', () => {
+  localStorage.setItem('pin-tip', 'done');
+  render();
+  commandText.focus();
+});
 
-byId('open-tools').addEventListener('click', event => showMenu(event.currentTarget, [
-  { label: 'Summary', icon: 'chart', run: showSummary },
-  { label: 'Import bookmarks', icon: 'bookmark', run: showImport },
-  { label: 'Save a backup', icon: 'download', run: saveBackup },
-  { label: 'Restore a backup', icon: 'upload', run: () => byId('backup-file').click() },
-  ...(canAddToDesktop ? [{ label: 'Add to desktop', icon: 'desktop', run: addToDesktop }] : []),
-  ...(startup.isSupported
-    ? [{ label: 'Start with Windows', icon: 'windows', checked: startup.isEnabled, run: toggleStartup }]
-    : [])
-]));
+sortable(byId('pinned'), '.quick', {
+  stepOf: event => (event.ctrlKey ? { ArrowLeft: -1, ArrowRight: 1 }[event.key] : 0),
+  getSave: () => savePinned,
+  onCancel: render
+});
+
+sortable(byId('group-view'), '.group-row', {
+  stepOf: event => (event.target.closest('.group-grip') ? { ArrowUp: -1, ArrowDown: 1 }[event.key] : 0),
+  getSave: () => {
+    const group = currentGroup();
+    return (ids, message) => saveGroupOrder(group, ids, message);
+  },
+  onCancel: render
+});
+
+byId('check-links').addEventListener('click', checkLinks);
+
+byId('manage-groups').addEventListener('click', () => showGroups());
+
+byId('open-settings').addEventListener('click', () => {
+  openSection('settings');
+  loadAutomaticBackup().catch(() => {});
+});
+
+byId('set-up-keyword').addEventListener('click', showKeyword);
+
+byId('set-up-bookmark').addEventListener('click', showBookmark);
+
+
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', () => copyText(button)));
+
+byId('toggle-automatic').addEventListener('click', toggleAutomaticBackup);
+
+byId('import-bookmarks').addEventListener('click', showImport);
+
+byId('save-backup').addEventListener('click', saveBackup);
+
+byId('restore-backup').addEventListener('click', () => byId('backup-file').click());
+
+byId('toggle-startup').addEventListener('click', toggleStartup);
+byId('choose-hotkey').addEventListener('click', showHotkey);
+byId('hotkey-dialog').addEventListener('keydown', readKeys);
+byId('save-hotkey').addEventListener('click', () =>
+  changeHotkey(() => api.setHotkey(pressedKeys), `${pressedKeys.replaceAll('+', ' ')} now opens Piccino`));
+byId('remove-hotkey').addEventListener('click', () => changeHotkey(api.removeHotkey, 'Keyboard shortcut removed'));
+
+byId('add-to-desktop').addEventListener('click', addToDesktop);
+
+byId('undo-delete').addEventListener('click', async () => {
+  const { link, timer } = deletion;
+  clearInterval(timer);
+  deletion = null;
+  byId('undo').hidden = true;
+  selectedId = link.id;
+  await refresh();
+  showToast(`Link /${link.code} is back`);
+});
 
 byId('delete-confirm').addEventListener('click', event => {
   submit(deleteDialog, event.currentTarget, confirmAction);
@@ -736,7 +1337,12 @@ byId('reset-filters').addEventListener('click', () => {
 });
 
 byId('bulk-all').addEventListener('click', () => {
-  visibleLinks().forEach(link => checkedIds.add(link.id));
+  const visible = visibleLinks();
+  if (checkedIds.size === visible.length) {
+    checkedIds.clear();
+  } else {
+    visible.forEach(link => checkedIds.add(link.id));
+  }
   render();
 });
 
@@ -747,9 +1353,16 @@ byId('bulk-group').addEventListener('click', event => chooseGroup(event.currentT
 
 byId('bulk-delete').addEventListener('click', showBulkDelete);
 
-byId('bulk-cancel').addEventListener('click', () => {
-  checkedIds.clear();
+byId('select').addEventListener('click', () => {
+  isSelecting = true;
   render();
+  byId('bulk-all').focus();
+});
+
+byId('bulk-cancel').addEventListener('click', () => {
+  stopSelecting();
+  render();
+  byId('select').focus();
 });
 
 function chooseCreateTag(id) {
@@ -769,14 +1382,6 @@ byId('edit-tag').addEventListener('click', event =>
   showMenu(event.currentTarget, tagItems(tags, editTagId, chooseEditTag, () => showTags(chooseEditTag))));
 
 byId('manage-tags').addEventListener('click', () => showTags());
-
-byId('tag-filter').addEventListener('wheel', event => {
-  const row = event.currentTarget;
-  if (event.deltaY && row.scrollWidth > row.clientWidth) {
-    event.preventDefault();
-    row.scrollLeft += event.deltaY;
-  }
-}, { passive: false });
 
 byId('sort').addEventListener('click', event => showMenu(event.currentTarget, sorts.map(item => ({
   label: item.label,
@@ -811,16 +1416,24 @@ menu.addEventListener('keydown', event => {
 document.querySelectorAll('[data-close]').forEach(button =>
   button.addEventListener('click', () => button.closest('dialog').close()));
 
-byId('search').addEventListener('input', event => {
-  search = event.target.value;
-  selectedId = null;
-  render();
-});
-
 document.addEventListener('keydown', event => {
+  if (byId('page').hidden) {
+    return;
+  }
+
   const { target, key } = event;
+  if (key === '/' && !target.closest('input, textarea') && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    commandText.focus();
+    return;
+  }
+
   const row = target.closest('.link-info');
-  if (!row && target !== document.body && target !== byId('search')) {
+  if (!row && target !== document.body && !(target === commandText && !commandText.value && !isCreating)) {
+    return;
+  }
+
+  if (byId('list-view').hidden) {
     return;
   }
 
@@ -830,9 +1443,13 @@ document.addEventListener('keydown', event => {
     return;
   }
 
-  event.preventDefault();
   const rows = [...document.querySelectorAll('.link')];
   const index = Math.max(0, rows.findIndex(item => (row ? item.contains(row) : item.classList.contains('selected'))));
+  if (key === 'Enter' && isSelecting) {
+    return;
+  }
+
+  event.preventDefault();
   if (key === 'Enter') {
     if (!event.repeat) {
       rows[index].querySelector('.code').click();
@@ -849,67 +1466,141 @@ document.addEventListener('keydown', event => {
   document.querySelector('.link.selected').scrollIntoView({ block: 'nearest' });
 });
 
-const bookmarkDialog = byId('bookmark-dialog');
 const saveBookmark = byId('save-bookmark');
 saveBookmark.href = `javascript:void open('${location.origin}/%23url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title),'_blank','noopener')`;
 saveBookmark.addEventListener('click', event => {
   event.preventDefault();
-  showError(bookmarkDialog, 'Clicking it here isn\'t enough: drag it onto the bookmarks bar.');
+  showError(byId('bookmark-dialog'), 'Clicking it here isn\'t enough: drag it onto the bookmarks bar.');
 });
-byId('show-bookmark').addEventListener('click', () => {
-  showError(bookmarkDialog, null);
-  bookmarkDialog.showModal();
+
+const openedAddress = ['/', '/index.html'].includes(location.pathname) ? null : readAddress(location.pathname);
+
+function showMissingName() {
+  const name = `/${openedAddress.code}`;
+  document.title = `${name} - Piccino`;
+  byId('page').hidden = true;
+  byId('missing').hidden = false;
+  byId('missing-name').textContent = name;
+  byId('missing-name').classList.toggle('long', name.length > 12);
+}
+
+async function showProblem() {
+  const problem = findProblem(openedAddress, links, groups);
+  byId('missing-text').textContent = problem.text;
+  byId('missing-form').hidden = !problem.canCreate;
+
+  if (problem.canCreate) {
+    const { name } = await api.findSimilar(openedAddress.code).catch(() => ({ name: null }));
+    problem.link = links.find(link => link.code === name);
+    problem.group = groups.find(group => group.name === name);
+    problem.heading = 'Did you mean?';
+    if (problem.link?.acceptsExtra && openedAddress.extra) {
+      problem.href = `/${name}/${openedAddress.extra}`;
+    }
+  }
+  if (problem.fix) {
+    problem.onFix = () => submit(byId('missing-link'), byId('missing-open'), async () => {
+      const value = problem.fix === 'acceptsExtra' ? true : null;
+      await api.updateLink(problem.link.id, { ...problem.link, tagId: problem.link.tag?.id, [problem.fix]: value });
+      location.reload();
+    });
+  }
+
+  const hasMatch = Boolean(problem.link || problem.group);
+  byId('missing-link').hidden = !hasMatch;
+  byId('missing-label').textContent = `${hasMatch ? 'Or create' : 'Create'} /${openedAddress.code}`;
+  if (hasMatch) {
+    byId('missing-heading').textContent = problem.heading;
+    byId('missing-row').replaceChildren(...suggestedRow(problem));
+  }
+  byId(hasMatch ? 'missing-open' : 'missing-address').focus();
+}
+
+byId('missing-form').addEventListener('submit', event => {
+  event.preventDefault();
+  submit(event.currentTarget, event.submitter, async () => {
+    const text = byId('missing-address').value.trim();
+    const targetUrl = text && toAddress(text);
+    const { title } = await api.suggestLink(targetUrl).catch(() => ({ title: '' }));
+    const link = await api.createLink({ targetUrl, code: openedAddress.code, title });
+    history.replaceState(null, '', '/');
+    document.title = 'Piccino';
+    byId('missing').hidden = true;
+    byId('page').hidden = false;
+    selectedId = link.id;
+    await refresh();
+    document.querySelector('.link.selected').scrollIntoView({ block: 'nearest' });
+    showToast(`Link /${link.code} saved`);
+  });
 });
 
 function openSharedPage() {
   const page = new URLSearchParams(location.hash.slice(1));
-  if (!page.has('url') && !page.has('new') && !page.has('group')) {
+  if (!page.has('url') && !page.has('group')) {
     return;
   }
 
   history.replaceState(null, '', location.pathname);
   document.querySelector('dialog[open]')?.close();
   if (page.has('group')) {
+    section = `group-${page.get('group')}`;
     openGroup(Number(page.get('group')));
     return;
   }
-  if (page.has('new')) {
-    showSave({ code: page.get('new').slice(0, 30) });
-    return;
-  }
   if (/^https?:\/\//i.test(page.get('url')) && URL.canParse(page.get('url'))) {
-    showSave({ targetUrl: page.get('url'), title: (page.get('title') ?? '').trim().slice(0, 200) });
+    startNewLink({ address: page.get('url'), title: (page.get('title') ?? '').trim().slice(0, 200) });
   } else {
     showToast('Only http and https addresses can be saved', true);
   }
 }
 
-byId('turn-off').addEventListener('click', () => askToConfirm({
-  title: 'Turn off Piccino?',
+byId('stop').addEventListener('click', () => askToConfirm({
+  title: 'Stop Piccino?',
   text: 'Short names will stop working until you open it again.',
-  button: 'Turn off',
+  button: 'Stop',
   run: async () => {
     await api.turnOff();
-    byId('delete-title').textContent = 'Piccino is off';
+    byId('delete-title').textContent = 'Piccino has stopped';
     byId('delete-text').textContent = 'You can close this window.';
     deleteDialog.querySelector('.actions').hidden = true;
     window.close();
   }
 }));
 
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themes = [{ value: null, label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }];
+const currentTheme = () => themes.find(theme => theme.value === localStorage.getItem('theme'));
+
 function renderTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
   const button = byId('theme-toggle');
-  button.replaceChildren(icon(dark ? 'sun' : 'moon'));
   button.title = button.ariaLabel = dark ? 'Light theme' : 'Dark theme';
+  byId('choose-theme').replaceChildren(icon('theme'), currentTheme().label);
+  byId('choose-theme').ariaLabel = `Theme: ${currentTheme().label}`;
 }
 
-byId('theme-toggle').addEventListener('click', () => {
-  const root = document.documentElement;
-  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('theme', root.dataset.theme);
+function changeTheme(value) {
+  if (value) {
+    localStorage.setItem('theme', value);
+  } else {
+    localStorage.removeItem('theme');
+  }
+  document.documentElement.dataset.theme = value ?? (systemDark.matches ? 'dark' : 'light');
   renderTheme();
-});
+}
+
+byId('theme-toggle').addEventListener('click', () =>
+  changeTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+byId('choose-theme').addEventListener('click', event => showMenu(event.currentTarget, themes.map(theme => ({
+  label: theme.label,
+  checked: theme === currentTheme(),
+  run: () => changeTheme(theme.value)
+}))));
+
+systemDark.addEventListener('change', () => changeTheme(localStorage.getItem('theme')));
+
+matchMedia('(min-width: 960px)').addEventListener('change', () => sidebar.hidePopover());
 
 document.querySelectorAll('.host').forEach(host => { host.textContent = `${location.host}/`; });
 addEventListener('scroll', event => {
@@ -925,9 +1616,15 @@ addEventListener('focus', () => {
 
 renderTheme();
 if (!matchMedia('(pointer: coarse)').matches) {
-  byId('search').focus();
+  commandText.focus();
 }
-refresh().then(openSharedPage);
+if (openedAddress) {
+  showMissingName();
+  refresh().then(showProblem);
+} else {
+  refresh().then(openSharedPage);
+}
 addEventListener('hashchange', openSharedPage);
-api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; }, () => {});
-api.getStartup().then(value => { startup = value; }, () => {});
+api.canCreateShortcut().then(canCreate => { canAddToDesktop = canCreate; renderSettings(); }, () => {});
+api.getHotkey().then(value => { hotkey = value.keys; renderSettings(); }, () => {});
+api.getStartup().then(value => { startup = value; renderSettings(); }, () => {});

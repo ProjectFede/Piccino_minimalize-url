@@ -37,7 +37,15 @@ public class PiccinoDbContext(DbContextOptions<PiccinoDbContext> options) : DbCo
         {
             group.Property(g => g.Name).HasMaxLength(30).UseCollation("NOCASE");
             group.HasIndex(g => g.Name).IsUnique();
-            group.HasMany(g => g.Links).WithMany().UsingEntity("GroupLinks");
+            group.HasMany(g => g.Links).WithOne().HasForeignKey(l => l.LinkGroupId);
+        });
+
+        modelBuilder.Entity<GroupLink>(link =>
+        {
+            link.ToTable("GroupLinks");
+            link.HasKey(l => new { l.LinkGroupId, l.ShortLinkId });
+            link.Property(l => l.ShortLinkId).HasColumnName("LinksId");
+            link.HasOne(l => l.Link).WithMany().HasForeignKey(l => l.ShortLinkId);
         });
 
         modelBuilder.Entity<DailyClicks>().HasKey(c => new { c.ShortLinkId, c.Date });

@@ -24,11 +24,16 @@ async function send(path, method = 'GET', body = null) {
 const json = async (...request) => (await send(...request)).json();
 
 export const getLinks = () => json('/links');
+export const suggestLink = url => json(`/links/suggestion?url=${encodeURIComponent(url)}`);
+export const findSimilar = name => json(`/links/similar?name=${encodeURIComponent(name)}`);
 export const createLink = link => json('/links', 'POST', link);
 export const updateLink = (id, link) => json(`/links/${id}`, 'PUT', link);
 export const deleteLink = id => send(`/links/${id}`, 'DELETE');
 export const deleteLinks = ids => send('/links/delete', 'POST', { ids });
 export const changeTag = (ids, tagId) => send('/links/tag', 'PUT', { ids, tagId });
+export const checkLinks = () => json('/links/check', 'PUT');
+export const keepLink = id => send(`/links/${id}/keep`, 'PUT');
+export const pinLinks = ids => send('/links/pinned', 'PUT', { ids });
 export const getQrCode = async id => (await send(`/links/${id}/qr`)).blob();
 
 export const importLinks = links => json('/links/import', 'POST', { links });
@@ -40,6 +45,8 @@ export const deleteGroup = id => send(`/groups/${id}`, 'DELETE');
 export const openGroup = id => json(`/groups/${id}/open`, 'PUT');
 
 export const getBackup = async () => (await send('/backup')).blob();
+export const getAutomaticBackup = () => json('/backup/automatic');
+export const saveAutomatically = on => send('/backup/automatic', on ? 'PUT' : 'DELETE');
 export const restoreBackup = backup => json('/backup', 'POST', backup);
 
 export const getTags = () => json('/tags');
@@ -49,6 +56,9 @@ export const deleteTag = id => send(`/tags/${id}`, 'DELETE');
 
 export const canCreateShortcut = () => json('/shortcut');
 export const createShortcut = () => send('/shortcut', 'PUT');
+export const getHotkey = () => json('/shortcut/hotkey');
+export const setHotkey = keys => send('/shortcut/hotkey', 'PUT', { keys });
+export const removeHotkey = () => send('/shortcut/hotkey', 'DELETE');
 export const getStartup = () => json('/startup');
 export const startWithWindows = on => send('/startup', on ? 'PUT' : 'DELETE');
 export const turnOff = () => send('/shutdown', 'PUT');

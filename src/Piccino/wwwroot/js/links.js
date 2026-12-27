@@ -1,20 +1,25 @@
 import { element, icon } from './dom.js';
 
-const chartDays = 30;
-const newLinkDays = 7;
-const sparklineDays = 12;
+const recentDays = 30;
+const chartDays = 7;
+const unusedDays = 7;
+const shownCodeLength = 13;
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
-const shortDayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 const longDayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const longWeekdayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long' });
 const weekdayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
 const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
 
-const shortUrl = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+export const shortUrl = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 const clicks = count => `${count.toLocaleString('en-GB')} ${count === 1 ? 'click' : 'clicks'}`;
 const sum = days => days.reduce((total, day) => total + day.count, 0);
-const isPastExpiry = link => link.expiresAt !== null && new Date(link.expiresAt) <= new Date();
+export const isPastExpiry = link => link.expiresAt !== null && new Date(link.expiresAt) <= new Date();
+
+export const endReason = link => isPastExpiry(link)
+  ? `expired on ${dayFormat.format(new Date(link.expiresAt))}`
+  : `${link.clickCount} of ${link.clickLimit} clicks used`;
 
 function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -39,7 +44,37 @@ function names(link) {
     : { title: link.title, url };
 }
 
-const recentClicks = link => sum(lastDays(link, chartDays));
+export function dayText(date) {
+  const now = new Date();
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);
+  return days <= 0 ? 'today'
+    : days === 1 ? 'yesterday'
+      : days === 2 ? '2 days ago'
+        : days < 7 ? longWeekdayFormat.format(date)
+          : days < 14 ? 'last week'
+            : days < 28 ? `${Math.floor(days / 7)} weeks ago`
+              : 'last month';
+}
+
+function lastOpened(link) {
+  if (link.clickCount === 0) {
+    return { text: 'never', title: null, date: '' };
+  }
+
+  const last = link.dailyClicks.findLast(day => day.count > 0);
+  if (!last) {
+    return { text: '30+ days ago', title: null, date: '0' };
+  }
+
+  const [year, month, day] = last.date.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  return { text: dayText(date), title: longDayFormat.format(date), date: last.date };
+}
+
+export const lastOpenedDate = link => lastOpened(link).date;
+
+const recentClicks = link => sum(lastDays(link, recentDays));
 
 export function mostUsed(links, count) {
   return links
@@ -48,107 +83,132 @@ export function mostUsed(links, count) {
     .slice(0, count);
 }
 
-export function quickLink(link) {
+const isPinned = link => Number.isInteger(link.pinOrder);
+
+export function pinnedLinks(links) {
+  return links.filter(isPinned).sort((a, b) => a.pinOrder - b.pinOrder);
+}
+
+export function quickLink(link, index) {
   return element('a', {
-    class: `code ${link.tag?.color ?? ''}`,
+    class: `box quick ${link.tag?.color ?? ''}${link.isActive ? '' : ' ended'}`,
     href: `/${link.code}`,
     target: '_blank',
     rel: 'noreferrer',
-    title: names(link).title,
-    'data-key': `quick-${link.id}`
-  }, `/${link.code}`);
+    title: `Open /${link.code}. To move it, drag it or press Ctrl + ← →`,
+    'aria-keyshortcuts': 'Control+ArrowLeft Control+ArrowRight',
+    'data-key': `quick-${link.id}`,
+    'data-id': link.id
+  },
+    element('span', { class: 'quick-head' },
+      element('strong', {}, `/${link.code}`),
+      element('span', { class: 'quick-number', 'aria-hidden': 'true' }, String(index + 1))),
+    element('span', { class: 'quick-title' }, names(link).title));
 }
 
-export function summary(links, onSelect) {
-  const row = (link, value) => element('li', {},
-    element('button', { type: 'button', onclick: () => onSelect(link) },
-      element('strong', {}, `/${link.code}`),
-      element('span', { class: 'muted' }, names(link).title),
-      value && element('span', {}, value)));
-  const total = (label, value) => element('div', {}, element('dt', { class: 'muted' }, label), element('dd', {}, value.toLocaleString('en-GB')));
-  const none = text => [element('li', { class: 'muted' }, text)];
-  const used = mostUsed(links, 5);
-  const unused = links.filter(link => link.clickCount === 0);
-
+export function linksToReview(links) {
+  const oldest = Date.now() - unusedDays * 86400000;
+  const isBroken = link => link.isActive && Number.isInteger(link.checkError);
   return {
-    totals: [
-      total('Links', links.length),
-      total('Clicks in 30 days', links.reduce((count, link) => count + recentClicks(link), 0)),
-      total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))
-    ],
-    used: used.length ? used.map(link => row(link, clicks(recentClicks(link)))) : none('No clicks in this period yet.'),
-    unused: unused.length ? unused.map(link => row(link, null)) : none('You have opened every link at least once.')
+    broken: links.filter(isBroken),
+    expired: links.filter(link => !link.isActive),
+    unused: links.filter(link =>
+      link.isActive && !isBroken(link) && !link.isKept && link.clickCount === 0 && Date.parse(link.createdAt) < oldest)
   };
 }
 
-export function sparklineScale(links) {
-  return Math.max(1, ...links.flatMap(link => lastDays(link, sparklineDays).map(day => day.count)));
+export const checkNote = link =>
+  `${link.checkError ? `Error ${link.checkError}` : 'No answer'}, checked ${dayText(new Date(link.checkedAt))}`;
+export const endNote = link => endReason(link).replace(/^e/, 'E');
+
+export function reviewSection(name, reason, rows) {
+  return element('section', {},
+    element('div', { class: 'review-head' }, element('h3', {}, name), element('span', { class: 'muted' }, reason)),
+    element('ul', { class: 'box rows' }, ...rows));
 }
 
-function sparkline(link, scale) {
-  const days = lastDays(link, sparklineDays);
-  return element('div', {
-    class: 'sparkline',
-    role: 'img',
-    'aria-label': `${clicks(sum(days))} in the last ${days.length} days`
-  }, ...days.map(day => {
-    const bar = element('span');
-    bar.style.height = `${(day.count / scale) * 100}%`;
-    return bar;
-  }));
+export function reviewRow(link, { note, fix, onFix, onDelete }) {
+  const { title, url } = names(link);
+  return element('li', { class: 'review-row' },
+    codeLink(link),
+    rowText(title, note ?? url),
+    element('button', { type: 'button', class: 'box button', 'data-key': `fix-${link.id}`, onclick: onFix }, fix),
+    element('button', { type: 'button', class: 'box button delete', 'data-key': `remove-${link.id}`, onclick: onDelete }, 'Delete'));
 }
 
-function chart(link) {
-  const age = (Date.now() - new Date(link.createdAt)) / 86400000;
-  const isNew = age < newLinkDays;
-  const days = lastDays(link, isNew ? newLinkDays : chartDays);
+export function groupLinkRow(link, onRemove) {
+  const { title, url } = names(link);
+  const code = codeLink(link);
+  code.draggable = false;
+  return element('li', { class: 'group-row', draggable: 'true', 'data-id': link.id },
+    element('button', {
+      type: 'button',
+      class: 'group-grip',
+      title: 'Drag to move, or press ↑ ↓',
+      'aria-label': `Move /${link.code}`,
+      'aria-keyshortcuts': 'ArrowUp ArrowDown',
+      'data-key': `move-${link.id}`
+    }, icon('grip')),
+    code,
+    rowText(title, link.isActive ? url : `No longer opens: ${endReason(link)}`),
+    element('button', {
+      type: 'button',
+      class: 'plain',
+      title: 'Remove from group',
+      'aria-label': `Remove /${link.code} from the group`,
+      onclick: onRemove
+    }, icon('close')));
+}
+
+export function totals(links) {
+  const total = (label, value) => element('div', {}, element('dt', { class: 'muted' }, label), element('dd', {}, value.toLocaleString('en-GB')));
+  return [
+    total('Links', links.length),
+    total('Clicks in 30 days', links.reduce((count, link) => count + recentClicks(link), 0)),
+    total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))
+  ];
+}
+
+function rowText(title, note) {
+  return element('div', { class: 'row-text' },
+    element('strong', {}, title),
+    note ? element('span', { class: 'muted' }, note) : null);
+}
+
+function usage(link) {
+  const days = lastDays(link, chartDays);
   const total = sum(days);
   const highest = Math.max(1, ...days.map(day => day.count));
-  const peak = days.findLastIndex(day => day.count === highest);
-  const today = days.length - 1;
-
-  const label = element('span');
-  const value = element('span');
-  const show = (text, count) => {
-    label.textContent = text;
-    value.textContent = clicks(count);
-  };
-  const showTotal = () => show(`Last ${days.length} days`, total);
-  showTotal();
+  const last = lastOpened(link);
 
   const columns = days.map((day, index) => {
-    const name = index === today ? 'today' : isNew ? weekdayFormat.format(day.date) : shortDayFormat.format(day.date);
-    const hasName = isNew || index === today || (index % 10 === 0);
-    const hasCount = day.count > 0 && (isNew || index === peak);
     const bar = element('span', { class: 'bar' });
     bar.style.height = `${(day.count / highest) * 100}%`;
-    return element('div', {
-      class: day.count ? 'day' : 'day zero',
-      onpointerenter: () => show(index === today ? 'Today' : longDayFormat.format(day.date), day.count)
-    },
-      element('div', { class: 'plot' }, hasCount ? element('span', { class: 'count' }, String(day.count)) : null, bar),
-      element('span', { class: 'day-name' }, hasName ? name : ''));
+    return element('div', { class: day.count ? 'day' : 'day zero' },
+      element('div', { class: 'plot' }, day.count ? element('span', { class: 'count' }, String(day.count)) : null, bar),
+      element('span', { class: 'day-name' }, index === days.length - 1 ? 'today' : weekdayFormat.format(day.date)));
   });
 
-  return element('div', {},
-    element('div', { class: 'chart-head' }, label, value),
+  return element('div', { class: 'usage' },
+    element('div', { class: 'usage-head' },
+      element('strong', {}, `${clicks(link.clickCount)} in total`),
+      element('span', { class: 'muted', title: last.title }, `Last: ${last.text}`)),
     total === 0
-      ? element('p', { class: 'chart-empty muted' }, 'No clicks in this period yet')
+      ? element('p', { class: 'chart-empty muted' }, 'No clicks in the last 7 days')
       : element('div', {
-        class: `chart${isNew ? ' week' : ''}`,
+        class: 'chart',
         role: 'img',
-        'aria-label': `${clicks(total)} in the last ${days.length} days. ${days
+        'aria-label': `${clicks(total)} in the last 7 days. ${days
           .filter(day => day.count)
           .map(day => `${dayFormat.format(day.date)}: ${day.count}`)
-          .join(', ')}`,
-        onpointerleave: showTotal
+          .join(', ')}`
       }, ...columns));
 }
 
-function codeLink(link, selected) {
+export function codeLink(link, selected = false) {
   const color = link.tag?.color ?? (selected ? 'accent' : '');
   return element('a', {
-    class: `code ${color}`,
+    class: `code ${color}${link.isActive ? '' : ' ended'}`,
     href: `/${link.code}`,
     target: '_blank',
     rel: 'noreferrer',
@@ -157,18 +217,18 @@ function codeLink(link, selected) {
   }, `/${link.code}`);
 }
 
-function tagPill(link) {
-  return link.tag && element('span', { class: `tag ${link.tag.color}` }, link.tag.name);
-}
-
-export function linkRow(link, { selected, checked, scale, onSelect, onCheck, onMenu }) {
+export function linkRow(link, { selected, selecting, checked, onSelect, onCheck }) {
   const { title, url } = names(link);
-  const reason = isPastExpiry(link)
-    ? `expired on ${dayFormat.format(new Date(link.expiresAt))}`
-    : `${link.clickCount} of ${link.clickLimit} clicks used`;
+  const last = lastOpened(link);
+  const isLong = link.code.length > shownCodeLength;
+  const code = codeLink(link, selected);
+  if (isLong) {
+    code.textContent = `/${link.code.slice(0, shownCodeLength - 1)}…`;
+    code.setAttribute('aria-label', `/${link.code}`);
+  }
 
-  return element('li', { class: `box link${selected ? ' selected' : ''}${link.isActive ? '' : ' expired'}` },
-    element('input', {
+  return element('li', { class: `link${selected ? ' selected' : ''}${link.isActive ? '' : ' expired'}` },
+    selecting && element('input', {
       type: 'checkbox',
       class: 'check',
       checked,
@@ -176,92 +236,86 @@ export function linkRow(link, { selected, checked, scale, onSelect, onCheck, onM
       'data-key': `check-${link.id}`,
       onchange: event => onCheck(event.currentTarget.checked)
     }),
-    element('div', { class: 'link-code' }, codeLink(link, selected)),
+    code,
     element('button', {
       type: 'button',
       class: 'link-info',
       'aria-pressed': String(selected),
       'data-key': `select-${link.id}`,
-      onclick: onSelect
+      onclick: selecting ? () => onCheck(!checked) : onSelect
     },
-      element('span', { class: 'title-line' },
-        element('span', { class: 'title' }, title),
-        link.isActive ? null : element('span', { class: 'status' }, isPastExpiry(link) ? 'Expired' : 'Used up')),
-      link.isActive && !url
-        ? null
-        : element('span', { class: 'url' }, link.isActive ? url : `No longer opens: ${reason}`)),
-    element('div', { class: 'link-tag' }, tagPill(link)),
-    ...(link.clickCount
-      ? [sparkline(link, scale), element('span', { class: 'clicks' }, clicks(link.clickCount))]
-      : [element('span', { class: 'never' }, 'No clicks')]),
-    element('button', {
-      type: 'button',
-      class: 'more',
-      'aria-label': `Actions for /${link.code}`,
-      'aria-haspopup': 'menu',
-      'aria-expanded': 'false',
-      'data-key': `menu-${link.id}`,
-      onclick: event => onMenu(event.currentTarget)
-    }, icon('more')));
+      element('span', { class: 'title' }, title),
+      url ? element('span', { class: 'url' }, url) : null),
+    element('span', { class: 'link-tag', title: link.tag?.name },
+      link.tag
+        ? element('span', { class: 'link-tag-name' }, link.tag.name, element('span', { class: `tag-bar ${link.tag.color}` }))
+        : null),
+    element('span', { class: 'link-last', title: link.isActive ? last.title : endReason(link) },
+      link.isActive ? last.text : isPastExpiry(link) ? 'Expired' : 'Used up'),
+    element('span', { class: 'link-clicks' }, link.clickCount ? clicks(link.clickCount) : 'No clicks'));
 }
 
-function setting(label, description, active, onToggle, key) {
-  return element('div', { class: 'setting' },
-    element('div', {}, element('span', {}, label), element('span', { class: 'muted' }, description)),
-    element('button', {
-      type: 'button',
-      class: 'switch',
-      role: 'switch',
-      'aria-checked': String(active),
-      'aria-label': label,
-      'data-key': key,
-      onclick: onToggle
-    }));
+function option(label, value) {
+  return element('div', {}, element('dt', { class: 'muted' }, label), element('dd', {}, value));
 }
 
-export function linkDetail(link, { onCopy, onEdit, onQr, onDelete, onToggleLimit, onToggleExpiry }) {
-  const { title, url } = names(link);
-  const hasLimit = link.clickLimit !== null;
-  const hasExpiry = link.expiresAt !== null;
-  const expiry = hasExpiry && dateTimeFormat.format(new Date(link.expiresAt));
+function endNotice(link, onReactivate) {
+  const reason = endReason(link);
+  return element('div', { class: 'notice' },
+    icon('alert'),
+    element('span', {}, reason[0].toUpperCase() + reason.slice(1)),
+    element('button', { type: 'button', class: 'button', 'data-key': 'reactivate', onclick: onReactivate },
+      isPastExpiry(link) ? 'Remove date' : 'Remove limit'));
+}
 
-  let progress = null;
-  if (hasLimit) {
-    const bar = element('span');
-    bar.style.width = `${Math.min(100, (link.clickCount / link.clickLimit) * 100)}%`;
-    progress = element('div', { class: 'progress', 'aria-hidden': 'true' }, bar);
-  }
+function iconButton(name, label, key, onClick, style = '') {
+  return element('button', {
+    type: 'button',
+    class: `box button ${style}`,
+    'aria-label': label,
+    title: label,
+    'data-key': key,
+    onclick: onClick
+  }, icon(name));
+}
 
-  const body = [
-    element('div', { class: 'detail-top' }, codeLink(link, true), tagPill(link)),
-    link.isActive ? null : element('p', { class: 'notice' }, icon('alert'), element('span', {},
-      isPastExpiry(link)
-        ? 'Expired: remove the expiry date to reactivate it'
-        : 'Used up: remove the limit to reactivate it')),
-    element('div', {},
-      element('h2', { class: url ? null : 'url' }, title),
-      url ? element('p', { class: 'muted url' }, url) : null),
-    chart(link),
-    element('div', {},
-      setting('Click limit',
-        hasLimit ? `${link.clickCount} of ${link.clickLimit} used` : 'No limit',
-        hasLimit, onToggleLimit, 'toggle-limit'),
-      progress),
-    setting('Expiry date',
-      hasExpiry ? expiry : 'Never expires',
-      hasExpiry, onToggleExpiry, 'toggle-expiry')
+export function linkDetail(link, groups, actions) {
+  const inGroups = groups.map(group => `/${group.name}`).join(', ');
+  const options = [
+    link.acceptsExtra ? option('Extra part', `/${link.code}/page`) : null,
+    link.clickLimit !== null
+      ? option('Clicks left', `${Math.max(0, link.clickLimit - link.clickCount)} of ${link.clickLimit}`)
+      : null,
+    link.expiresAt !== null ? option('Expires', dateTimeFormat.format(new Date(link.expiresAt))) : null
   ].filter(Boolean);
+  const more = iconButton('more', 'More actions', 'more', event => actions.onMore(event.currentTarget));
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
 
   return [
-    element('div', { class: 'detail-body' }, ...body),
+    element('div', { class: 'detail-head' },
+      codeLink(link, true),
+      iconButton('pin', isPinned(link) ? 'Unpin' : 'Pin to the top', 'pin', actions.onPin, isPinned(link) ? 'accent' : '')),
+    element('p', { class: 'detail-title', title: link.title }, link.title),
+    element('p', { class: 'detail-address muted', title: link.targetUrl }, shortUrl(link.targetUrl)),
+    link.tag || inGroups
+      ? element('div', { class: 'detail-tags' },
+        link.tag ? element('span', { class: `detail-tag ${link.tag.color}` }, link.tag.name) : null,
+        inGroups ? element('span', { class: 'muted', title: inGroups }, `in ${inGroups}`) : null)
+      : null,
+    link.isActive ? null : endNotice(link, actions.onReactivate),
     element('div', { class: 'detail-actions' },
-      element('button', { type: 'button', class: 'box button accent', 'data-key': 'copy', onclick: onCopy }, icon('copy'), 'Copy'),
-      element('button', { type: 'button', class: 'box button', 'data-key': 'edit', onclick: onEdit }, icon('edit'), 'Edit'),
-      element('button', {
-        type: 'button', class: 'box button', 'aria-label': 'Show QR code', title: 'Show QR code', 'data-key': 'qr', onclick: onQr
-      }, icon('qr')),
-      element('button', {
-        type: 'button', class: 'box button delete', 'aria-label': 'Delete', title: 'Delete', 'data-key': 'delete', onclick: onDelete
-      }, icon('delete')))
-  ];
+      element('a', {
+        class: 'box button accent',
+        href: `/${link.code}`,
+        target: '_blank',
+        rel: 'noreferrer',
+        'data-key': 'open'
+      }, icon('open'), 'Open'),
+      iconButton('copy', 'Copy', 'copy', actions.onCopy),
+      iconButton('edit', 'Edit', 'edit', actions.onEdit),
+      more),
+    options.length ? element('dl', { class: 'detail-options' }, ...options) : null,
+    usage(link)
+  ].filter(Boolean);
 }

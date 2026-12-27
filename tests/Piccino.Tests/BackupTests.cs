@@ -16,9 +16,11 @@ public class BackupTests : ApiTest
     {
         var expiresAt = DateTime.UtcNow.AddDays(10);
         var work = await CreateTagAsync("work", TagColor.Pink);
-        var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5));
+        var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5, acceptsExtra: true));
         var b = await CreateAsync(Request("b"));
-        await CreateGroupAsync("morning", a.Id, b.Id);
+        await CreateGroupAsync("morning", b.Id, a.Id);
+        await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([b.Id, a.Id]));
+        await Client.PutAsync($"/api/links/{b.Id}/keep", null);
         await Client.GetAsync("/a");
         var backup = await Client.GetStringAsync("/api/backup");
 
@@ -46,29 +48,70 @@ public class BackupTests : ApiTest
         Assert.Equal(["c", "a"], await GetCodesAsync());
     }
 
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"tags":[],"links":[{"code":"x","targetUrl":"javascript:alert(1)","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""")]
-    [InlineData("""{"tags":[],"links":[{"code":"api","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""")]
-    [InlineData("""{"tags":[],"links":[],"groups":[{"name":"a b","links":[]}]}""")]
-    [InlineData("""{"tags":[{"name":" ","color":"blue"}],"links":[],"groups":[]}""")]
-    public async Task Rejects_invalid_files(string backup)
+    [Fact]
+    public async Task Saves_a_file_every_week_and_keeps_the_last_four()
     {
-        Assert.Equal(HttpStatusCode.BadRequest, (await RestoreAsync(Client, backup)).StatusCode);
-        Assert.Empty(await GetCodesAsync());
+        var monday = new DateOnly(2026, 12, 28);
+        string[] Files() => Directory.Exists(AutomaticBackup.Folder)
+            ? [.. Directory.GetFiles(AutomaticBackup.Folder, "*.json").Select(f => Path.GetFileName(f)).Order()]
+            : [];
+
+        await AutomaticBackup.EnableAsync();
+        Assert.Empty(Files());
+
+        await CreateAsync(Request("a"));
+        await AutomaticBackup.RunAsync(monday);
+        await AutomaticBackup.RunAsync(monday.AddDays(6));
+        Assert.Equal(["piccino-2026-12-28.json"], Files());
+        Assert.Equal(
+            await Client.GetStringAsync("/api/backup"),
+            await File.ReadAllTextAsync(Path.Combine(AutomaticBackup.Folder, "piccino-2026-12-28.json")));
+
+        for (var week = 1; week <= 4; week++)
+        {
+            await AutomaticBackup.RunAsync(monday.AddDays(7 * week));
+        }
+
+        Assert.Equal(
+            ["piccino-2027-01-04.json", "piccino-2027-01-11.json", "piccino-2027-01-18.json", "piccino-2027-01-25.json"], Files());
     }
 
     [Fact]
-    public async Task Ignores_repeated_names_and_unknown_references()
+    public async Task Automatic_backup_is_off_until_you_turn_it_on()
     {
-        const string link = """{"code":"CODE","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"tag":"missing","dailyClicks":[]}""";
-        var backup = $$"""{"tags":[],"links":[{{link.Replace("CODE", "a")}},{{link.Replace("CODE", "A")}}],"groups":[{"name":"morning","links":["a","none"]},{"name":"a","links":[]}]}""";
+        await CreateAsync(Request("a"));
 
-        var response = await RestoreAsync(Client, backup);
+        await AutomaticBackup.RunAsync(DateOnly.FromDateTime(DateTime.Now));
+        Assert.Equal(
+            new(false, null, AutomaticBackup.Folder),
+            await Client.GetFromJsonAsync<AutomaticBackupResponse>("/api/backup/automatic"));
 
-        Assert.Equal(new ImportResult(1, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
-        var group = Assert.Single((await Client.GetFromJsonAsync<GroupResponse[]>("/api/groups"))!);
-        Assert.Equal("morning", group.Name);
-        Assert.Single(group.LinkIds);
+        await Client.PutAsync("/api/backup/automatic", null);
+        Assert.Equal(
+            new(true, DateOnly.FromDateTime(DateTime.Now), AutomaticBackup.Folder),
+            await Client.GetFromJsonAsync<AutomaticBackupResponse>("/api/backup/automatic"));
+
+        await Client.DeleteAsync("/api/backup/automatic");
+        Assert.False(AutomaticBackup.IsEnabled);
+    }
+
+    [Fact]
+    public async Task Rejects_invalid_files()
+    {
+        string[] files =
+        [
+            "{}",
+            """{"tags":[],"links":[{"code":"x","targetUrl":"javascript:alert(1)","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
+            """{"tags":[],"links":[{"code":"api","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
+            """{"tags":[],"links":[],"groups":[{"name":"a b","links":[]}]}""",
+            """{"tags":[{"name":" ","color":"blue"}],"links":[],"groups":[]}"""
+        ];
+
+        foreach (var file in files)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await RestoreAsync(Client, file)).StatusCode);
+        }
+
+        Assert.Empty(await GetCodesAsync());
     }
 }

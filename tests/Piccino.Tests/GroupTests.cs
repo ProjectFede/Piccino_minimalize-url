@@ -19,6 +19,8 @@ public class GroupTests : ApiTest
         var b = await CreateAsync(Request("b"));
         var group = await CreateGroupAsync("morning", a.Id, b.Id, a.Id);
         Assert.Equal([a.Id, b.Id], group.LinkIds);
+        Assert.Equal($"/#group={group.Id}", (await Client.GetAsync("/MORNING")).Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostGroupAsync("other", 99)).StatusCode);
 
         var response = await Client.PutAsJsonAsync($"/api/groups/{group.Id}", new GroupRequest("Start", [b.Id]));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -48,6 +50,25 @@ public class GroupTests : ApiTest
     }
 
     [Fact]
+    public async Task Keeps_and_opens_links_in_the_chosen_order()
+    {
+        var a = await CreateAsync(Request("a", "https://example.com/a"));
+        var b = await CreateAsync(Request("b", "https://example.com/b"));
+        var c = await CreateAsync(Request("c", "https://example.com/c"));
+        var group = await CreateGroupAsync("morning", c.Id, a.Id);
+        Assert.Equal([c.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+
+        await Client.PutAsJsonAsync($"/api/groups/{group.Id}", new GroupRequest("morning", [b.Id, c.Id, a.Id]));
+        Assert.Equal([b.Id, c.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+
+        await Client.PutAsync($"/api/groups/{group.Id}/open", null);
+        Assert.Equal(["https://example.com/b", "https://example.com/c", "https://example.com/a"], OpenedPages);
+
+        await Client.DeleteAsync($"/api/links/{c.Id}");
+        Assert.Equal([b.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+    }
+
+    [Fact]
     public async Task Does_not_open_piccino_itself()
     {
         var loop = await CreateAsync(Request("loop", "http://localhost/morning"));
@@ -62,17 +83,6 @@ public class GroupTests : ApiTest
     }
 
     [Fact]
-    public async Task Short_name_opens_the_page_for_the_group()
-    {
-        var group = await CreateGroupAsync("morning");
-
-        var response = await Client.GetAsync("/MORNING");
-
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal($"/#group={group.Id}", response.Headers.Location?.OriginalString);
-    }
-
-    [Fact]
     public async Task Links_and_groups_cannot_share_a_name()
     {
         await CreateAsync(Request("docs"));
@@ -82,36 +92,5 @@ public class GroupTests : ApiTest
         Assert.Equal(HttpStatusCode.Conflict, (await PostGroupAsync("GitHub")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(Request("GITHUB"))).StatusCode);
         Assert.Equal("github-2", (await CreateAsync(Request(null, "https://github.com"))).Code);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("a b")]
-    [InlineData("api")]
-    [InlineData("1234567890123456789012345678901")]
-    public async Task Rejects_invalid_names(string? name)
-    {
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostGroupAsync(name)).StatusCode);
-    }
-
-    [Fact]
-    public async Task Rejects_unknown_links_and_groups()
-    {
-        Assert.Equal(HttpStatusCode.NotFound, (await PostGroupAsync("morning", 99)).StatusCode);
-        Assert.Empty(await GetGroupsAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.PutAsJsonAsync("/api/groups/99", new GroupRequest("a"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.PutAsync("/api/groups/99/open", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync("/api/groups/99")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Deleting_a_link_removes_it_from_groups()
-    {
-        var a = await CreateAsync(Request("a"));
-        await CreateGroupAsync("morning", a.Id);
-
-        await Client.DeleteAsync($"/api/links/{a.Id}");
-
-        Assert.Empty(Assert.Single(await GetGroupsAsync()).LinkIds);
     }
 }

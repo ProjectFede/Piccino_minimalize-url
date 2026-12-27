@@ -10,7 +10,8 @@ public class GroupService(PiccinoDbContext db, LinkService links, Browser browse
     public Task<List<LinkGroup>> GetAllAsync() =>
         db.Groups.AsNoTracking().Include(g => g.Links).OrderBy(g => g.Name).ToListAsync();
 
-    public Task<LinkGroup?> FindAsync(int id) => db.Groups.Include(g => g.Links).SingleOrDefaultAsync(g => g.Id == id);
+    public Task<LinkGroup?> FindAsync(int id) =>
+        db.Groups.Include(g => g.Links).ThenInclude(l => l.Link).SingleOrDefaultAsync(g => g.Id == id);
 
     public Task<LinkGroup?> FindAsync(string name) => db.Groups.AsNoTracking().SingleOrDefaultAsync(g => g.Name == name);
 
@@ -30,14 +31,18 @@ public class GroupService(PiccinoDbContext db, LinkService links, Browser browse
         }
 
         var ids = (request.LinkIds ?? []).Distinct().ToArray();
-        var chosen = await db.ShortLinks.Where(l => ids.Contains(l.Id)).ToListAsync();
-        if (chosen.Count != ids.Length)
+        if (await db.ShortLinks.CountAsync(l => ids.Contains(l.Id)) != ids.Length)
         {
             return SaveResult.UnknownLink;
         }
 
         group.Name = request.Name!;
-        group.Links = chosen;
+        group.Links.RemoveAll(l => !ids.Contains(l.ShortLinkId));
+        group.Links.AddRange(ids
+            .Except(group.Links.Select(l => l.ShortLinkId))
+            .Select(id => new GroupLink { ShortLinkId = id })
+            .ToList());
+        group.Links.ForEach(l => l.Position = Array.IndexOf(ids, l.ShortLinkId));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return SaveResult.Saved;
@@ -48,7 +53,7 @@ public class GroupService(PiccinoDbContext db, LinkService links, Browser browse
     public async Task<GroupOpened> OpenAsync(LinkGroup group, int? ownPort)
     {
         var opened = 0;
-        foreach (var link in group.Links.OrderBy(l => l.Id).Where(l => !IsOwnPage(l.TargetUrl, ownPort)))
+        foreach (var link in group.GetOrderedLinks().Select(l => l.Link).Where(l => !IsOwnPage(l.TargetUrl, ownPort)))
         {
             var click = await links.RegisterClickAsync(link.Code);
             if (click.Outcome == ClickOutcome.Registered)

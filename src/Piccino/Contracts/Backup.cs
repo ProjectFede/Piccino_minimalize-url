@@ -3,7 +3,7 @@ using Piccino.Models;
 
 namespace Piccino.Contracts;
 
-public record Backup(BackupTag[] Tags, BackupLink[] Links, BackupGroup[] Groups);
+public record Backup(BackupTag[] Tags, BackupLink[] Links, BackupGroup[] Groups, string[]? Pinned = null);
 
 public record BackupTag(string Name, TagColor Color) : IValidatableObject
 {
@@ -20,7 +20,9 @@ public record BackupLink(
     int? ClickLimit,
     [Range(0, int.MaxValue)] int ClickCount,
     string? Tag,
-    DailyClicksResponse[] DailyClicks) : IValidatableObject
+    DailyClicksResponse[] DailyClicks,
+    bool AcceptsExtra = false,
+    bool IsKept = false) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         new LinkRequest(TargetUrl, null, Title, null, ExpiresAt, ClickLimit)

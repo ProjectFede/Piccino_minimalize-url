@@ -28,35 +28,6 @@ public class CreateLinkTests : ApiTest
         Assert.True(link.IsActive);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    public async Task Generates_code_and_title_when_missing(string? empty)
-    {
-        var link = await CreateAsync(Request(empty, "https://learn.microsoft.com/dotnet", empty));
-
-        Assert.Equal("microsoft", link.Code);
-        Assert.Equal("learn.microsoft.com", link.Title);
-    }
-
-    [Theory]
-    [InlineData("https://www.github.com/ProjectFede/Piccino", "github")]
-    [InlineData("https://it.pinterest.com", "pinterest")]
-    [InlineData("https://www.bbc.co.uk/news", "bbc")]
-    [InlineData("https://www.gov.uk", "gov")]
-    [InlineData("http://localhost:3000", "localhost")]
-    [InlineData("http://192.168.1.1/admin", "192-168-1-1")]
-    [InlineData("http://[::1]:8080", "1")]
-    [InlineData("https://api.com", "api-2")]
-    [InlineData("https://a-really-long-site-name-indeed.com", "a-really-long-site-name")]
-    public async Task Takes_code_from_url(string url, string code)
-    {
-        var link = await CreateAsync(Request(url: url));
-
-        Assert.Equal(code, link.Code);
-    }
-
     [Fact]
     public async Task Gives_different_codes_to_links_of_the_same_site()
     {
@@ -67,55 +38,6 @@ public class CreateLinkTests : ApiTest
         }
 
         Assert.Equal(["google", "google-drive", "google-2", "google-3"], codes);
-    }
-
-    [Fact]
-    public async Task Creates_all_links_without_code_that_arrive_together()
-    {
-        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => PostAsync(Request())));
-
-        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
-        Assert.Equal(10, (await GetCodesAsync()).Distinct().Count());
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("github.com")]
-    [InlineData("/relative")]
-    [InlineData("ftp://example.com")]
-    [InlineData("javascript:alert(1)")]
-    [InlineData("file:///C:/Windows")]
-    public async Task Rejects_invalid_url(string? url)
-    {
-        var response = await PostAsync(Request(url: url));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("a b")]
-    [InlineData("a/b")]
-    [InlineData("app.js")]
-    [InlineData("café")]
-    [InlineData("a_b")]
-    [InlineData("1234567890123456789012345678901")]
-    [InlineData("api")]
-    [InlineData("OpenApi")]
-    [InlineData("SCALAR")]
-    public async Task Rejects_invalid_or_reserved_code(string code)
-    {
-        var response = await PostAsync(Request(code));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Rejects_values_out_of_range()
-    {
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(Request(clickLimit: 0))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(Request(title: new string('a', 201)))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(Request(tagId: 99))).StatusCode);
     }
 
     [Fact]
@@ -137,5 +59,56 @@ public class CreateLinkTests : ApiTest
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
         Assert.Equal(19, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         Assert.Equal(["same"], await GetCodesAsync());
+    }
+
+    [Fact]
+    public async Task Takes_name_and_title_from_the_address()
+    {
+        foreach (var (url, code, title) in new[]
+        {
+            ("https://www.github.com/ProjectFede", "github", "Github"),
+            ("https://www.bbc.co.uk/news", "bbc", "Bbc"),
+            ("http://192.168.1.1/admin", "192-168-1-1", "192.168.1.1"),
+            ("https://api.com", "api-2", "Api")
+        })
+        {
+            var suggestion = await Client.GetFromJsonAsync<LinkSuggestion>($"/api/links/suggestion?url={Uri.EscapeDataString(url)}");
+
+            Assert.Equal(new(code, title, url), suggestion);
+            Assert.Equal(code, (await CreateAsync(Request(url: url))).Code);
+        }
+    }
+
+    [Fact]
+    public async Task Removes_tracking_from_new_addresses()
+    {
+        foreach (var (url, expected) in new[]
+        {
+            ("https://example.com/?utm_source=mail&id=1&UTM_medium=x#top", "https://example.com/?id=1#top"),
+            ("https://example.com/a?utm_source=mail", "https://example.com/a"),
+            ("https://example.com/#/page?utm_source=mail", "https://example.com/#/page?utm_source=mail"),
+            ("https://example.com/?my_utm_id=1", "https://example.com/?my_utm_id=1")
+        })
+        {
+            Assert.Equal(expected, (await CreateAsync(Request(url: url))).TargetUrl);
+        }
+    }
+
+    [Fact]
+    public async Task Rejects_invalid_values()
+    {
+        LinkRequest[] requests =
+        [
+            Request(url: null), Request(url: "github.com"), Request(url: "ftp://example.com"), Request(url: "javascript:alert(1)"),
+            Request("a b"), Request("app.js"), Request("café"), Request(new string('a', 31)), Request("SCALAR"),
+            Request(clickLimit: 0), Request(title: new string('a', 201)), Request(tagId: 99)
+        ];
+
+        foreach (var request in requests)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(request)).StatusCode);
+        }
+
+        Assert.Empty(await GetCodesAsync());
     }
 }

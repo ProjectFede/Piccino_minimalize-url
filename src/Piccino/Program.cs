@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 var databasePath = builder.Configuration["DatabasePath"] ?? Path.Combine(
     Environment.GetFolderPath(
         Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Piccino", "piccino.db");
+var dataFolder = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
 var connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
 
 builder.Services.AddControllers()
@@ -27,12 +28,25 @@ builder.Services.AddScoped<LinkService>();
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<GroupService>();
 builder.Services.AddScoped<BackupService>();
+builder.Services.AddScoped<LinkChecker>();
+builder.Services.AddHttpClient(LinkChecker.ClientName, client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Piccino)");
+        client.DefaultRequestHeaders.Accept.ParseAdd("text/html,*/*;q=0.8");
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+    .RemoveAllLoggers();
+builder.Services.AddSingleton(services =>
+    ActivatorUtilities.CreateInstance<AutomaticBackup>(services, Path.Combine(dataFolder, "backups")));
+builder.Services.AddHostedService(services => services.GetRequiredService<AutomaticBackup>());
 builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<Browser>();
+builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<Hotkey>(services, dataFolder));
 
 var app = builder.Build();
 
-Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(databasePath))!);
+Directory.CreateDirectory(dataFolder);
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<PiccinoDbContext>().Database.Migrate();
@@ -52,6 +66,7 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
 });
+app.UseRouting();
 app.MapControllers();
 
 var openBrowser = app.Configuration.GetValue<bool>("OpenBrowser");
@@ -67,6 +82,8 @@ catch (IOException) when (openBrowser)
     browser.OpenWindow(url);
     return;
 }
+
+app.Services.GetRequiredService<Hotkey>().Restore();
 
 if (openBrowser)
 {

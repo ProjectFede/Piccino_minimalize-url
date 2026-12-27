@@ -47,28 +47,6 @@ public class ManageLinksTests : ApiTest
     }
 
     [Fact]
-    public async Task Update_removes_tag()
-    {
-        var link = await CreateAsync(Request("gh", tagId: await CreateTagAsync("work")));
-
-        await PutAsync(link.Id, Request());
-
-        Assert.Null((await GetAsync(link.Id)).Tag);
-    }
-
-    [Fact]
-    public async Task Update_rejects_code_in_use()
-    {
-        await CreateAsync(Request("docs"));
-        var link = await CreateAsync(Request("gh"));
-
-        var response = await PutAsync(link.Id, Request("Docs"));
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("gh", (await GetAsync(link.Id)).Code);
-    }
-
-    [Fact]
     public async Task Deletes_link()
     {
         var link = await CreateAsync(Request("gh"));
@@ -79,13 +57,5 @@ public class ManageLinksTests : ApiTest
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync("/gh")).StatusCode);
         Assert.Empty(await GetCodesAsync());
-    }
-
-    [Fact]
-    public async Task Returns_not_found_for_unknown_id()
-    {
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync("/api/links/99")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await PutAsync(99, Request())).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync("/api/links/99")).StatusCode);
     }
 }

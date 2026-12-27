@@ -29,5 +29,27 @@ public class MigrationTests
         Assert.Equal([TagColor.Orange, TagColor.Pink, TagColor.Blue], colors);
         var link = await db.ShortLinks.Include(l => l.Tag).SingleAsync();
         Assert.Equal(("trains", 7, "travel"), (link.Code, link.ClickCount, link.Tag!.Name));
+        Assert.False(link.AcceptsExtra);
+    }
+
+    [Fact]
+    public async Task Keeps_links_already_in_groups()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new PiccinoDbContext(
+            new DbContextOptionsBuilder<PiccinoDbContext>().UseSqlite(connection).Options);
+        await db.GetService<IMigrator>().MigrateAsync("AddPinOrder");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO ShortLinks (Id, Code, TargetUrl, Title, CreatedAt, ClickCount, AcceptsExtra)
+            VALUES (1, 'a', 'https://example.com', 'A', '2026-12-24 10:00:00', 0, 0), (2, 'b', 'https://example.com', 'B', '2026-12-24 10:00:00', 0, 0);
+            INSERT INTO Groups (Id, Name) VALUES (1, 'morning');
+            INSERT INTO GroupLinks (LinkGroupId, LinksId) VALUES (1, 2), (1, 1);
+            """);
+
+        await db.Database.MigrateAsync();
+
+        var group = await db.Groups.Include(g => g.Links).ThenInclude(l => l.Link).SingleAsync();
+        Assert.Equal(["a", "b"], group.GetOrderedLinks().Select(l => l.Link.Code));
     }
 }

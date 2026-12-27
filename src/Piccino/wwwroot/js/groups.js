@@ -1,4 +1,5 @@
 import { element, icon } from './dom.js';
+import { groupLinkRow } from './links.js';
 import { linkCount } from './tags.js';
 
 export function groupItems(groups, onChoose, onManage) {
@@ -8,6 +9,29 @@ export function groupItems(groups, onChoose, onManage) {
     })),
     { label: 'Manage groups', icon: 'edit', className: 'manage', run: onManage }
   ];
+}
+
+export function groupPage(group, links, { onAdd, onOpen, onRemove }) {
+  const chosen = group.linkIds.map(id => links.find(link => link.id === id)).filter(Boolean);
+  return [
+    element('div', { class: 'view-head' },
+      element('div', {},
+        element('h2', { class: 'group-title' }, `/${group.name}`),
+        element('p', { class: 'muted' }, `Type ${location.host}/${group.name} to open everything at once.`)),
+      element('div', { class: 'view-actions' },
+        element('button', { type: 'button', class: 'box button', 'data-key': 'group-add', onclick: onAdd }, icon('plus'), 'Add links'),
+        element('button', {
+          type: 'button',
+          class: 'box button accent',
+          disabled: chosen.length === 0,
+          'data-key': 'group-open',
+          onclick: onOpen
+        }, icon('open'), `Open ${linkCount(chosen.length)}`))),
+    chosen.length
+      ? element('ul', { class: 'box rows' }, ...chosen.map(link => groupLinkRow(link, () => onRemove(link))))
+      : element('p', { class: 'box empty' }, 'This group is empty. Add the links you want to open together.'),
+    chosen.length ? element('p', { class: 'muted' }, 'Links open from top to bottom. Drag them to change the order.') : null
+  ].filter(Boolean);
 }
 
 export function groupRow(group, links, { onSave, onDelete }) {

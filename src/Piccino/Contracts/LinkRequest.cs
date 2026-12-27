@@ -9,7 +9,8 @@ public partial record LinkRequest(
     string? Title,
     int? TagId,
     DateTime? ExpiresAt,
-    int? ClickLimit) : IValidatableObject
+    int? ClickLimit,
+    bool AcceptsExtra = false) : IValidatableObject
 {
     public static readonly string[] ReservedCodes = ["api", "openapi", "scalar"];
 
@@ -19,9 +20,7 @@ public partial record LinkRequest(
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (TargetUrl is null || TargetUrl.Length > 2048
-            || !Uri.TryCreate(TargetUrl, UriKind.Absolute, out var uri)
-            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        if (!IsValidUrl(TargetUrl))
         {
             yield return new("Enter a valid address starting with http:// or https://.", [nameof(TargetUrl)]);
         }
@@ -44,6 +43,11 @@ public partial record LinkRequest(
             yield return new("The click limit must be at least 1.", [nameof(ClickLimit)]);
         }
     }
+
+    public static bool IsValidUrl(string? url) =>
+        url is { Length: <= 2048 }
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     public static IEnumerable<ValidationResult> CheckCode(string code, string member)
     {

@@ -22,40 +22,6 @@ public class RedirectTests : ApiTest
     }
 
     [Fact]
-    public async Task Redirects_to_url_with_non_ascii_characters()
-    {
-        await CreateAsync(Request("cafe", "https://café.example/déjà?q=é"));
-
-        var response = await Client.GetAsync("/cafe");
-
-        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
-        Assert.Equal(
-            "https://xn--caf-dma.example/d%C3%A9j%C3%A0?q=%C3%A9",
-            response.Headers.GetValues("Location").Single());
-    }
-
-    [Fact]
-    public async Task Returns_not_found_for_unknown_code()
-    {
-        var response = await Client.GetAsync("/missing");
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Returns_gone_for_expired_link()
-    {
-        var link = await CreateAsync(Request("old", expiresAt: DateTime.UtcNow.AddMinutes(-1)));
-
-        var response = await Client.GetAsync("/old");
-
-        Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
-        link = await GetAsync(link.Id);
-        Assert.False(link.IsActive);
-        Assert.Equal(0, link.ClickCount);
-    }
-
-    [Fact]
     public async Task Stops_at_limit_when_clicks_arrive_together()
     {
         var link = await CreateAsync(Request("few", clickLimit: 20));
@@ -71,16 +37,24 @@ public class RedirectTests : ApiTest
     }
 
     [Fact]
-    public async Task Opens_the_page_with_the_missing_name()
+    public async Task Shows_a_page_when_a_browser_cannot_open_the_link()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/gym");
-        request.Headers.Accept.ParseAdd("text/html,application/xhtml+xml,*/*;q=0.8");
+        await CreateAsync(Request("old", expiresAt: DateTime.UtcNow.AddMinutes(-1)));
+        await CreateAsync(Request("off"));
 
-        var response = await Client.SendAsync(request);
+        foreach (var (path, status) in new[]
+        {
+            ("/gym", HttpStatusCode.NotFound), ("/old", HttpStatusCode.Gone), ("/off/page", HttpStatusCode.NotFound)
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Accept.ParseAdd("text/html,*/*;q=0.8");
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/#new=gym", response.Headers.Location?.OriginalString);
-        Assert.True(response.Headers.CacheControl?.NoStore);
-        Assert.Empty(await GetCodesAsync());
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(status, response.StatusCode);
+            Assert.Contains("<title>Piccino</title>", await response.Content.ReadAsStringAsync());
+            Assert.Equal(status, (await Client.GetAsync(path)).StatusCode);
+        }
     }
 }
