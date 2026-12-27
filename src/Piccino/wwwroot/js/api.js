@@ -25,6 +25,7 @@ const json = async (...request) => (await send(...request)).json();
 
 export const getLinks = () => json('/links');
 export const suggestLink = url => json(`/links/suggestion?url=${encodeURIComponent(url)}`);
+export const findSimilar = name => json(`/links/similar?name=${encodeURIComponent(name)}`);
 export const createLink = link => json('/links', 'POST', link);
 export const updateLink = (id, link) => json(`/links/${id}`, 'PUT', link);
 export const deleteLink = id => send(`/links/${id}`, 'DELETE');

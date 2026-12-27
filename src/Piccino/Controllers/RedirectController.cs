@@ -20,42 +20,34 @@ public partial class RedirectController(LinkService links, GroupService groups) 
             return Redirect(result.TargetUrl!);
         }
 
-        if (result.Outcome == ClickOutcome.Expired)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status410Gone,
-                title: "Link expired",
-                detail: $"/{code} has expired or reached its click limit.");
-        }
-
-        if (result.Outcome == ClickOutcome.InvalidExtra)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid extra part",
-                detail: "The extra part can't contain \"..\".");
-        }
-
         var group = result.Outcome == ClickOutcome.NotFound ? await groups.FindAsync(code) : null;
         if (group is not null && extra == "")
         {
             return Redirect($"/#group={group.Id}");
         }
 
-        if (group is not null || result.Outcome == ClickOutcome.ExtraNotAccepted)
+        return result.Outcome switch
         {
-            return Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Extra part not accepted",
-                detail: $"/{code} doesn't accept an extra part.");
+            ClickOutcome.Expired => Error(
+                StatusCodes.Status410Gone, "Link expired", $"/{code} has expired or reached its click limit."),
+            ClickOutcome.InvalidExtra => Error(
+                StatusCodes.Status400BadRequest, "Invalid extra part", "The extra part can't contain \"..\"."),
+            ClickOutcome.NotFound when group is null => Error(
+                StatusCodes.Status404NotFound, "Link not found", $"/{code} does not exist."),
+            _ => Error(
+                StatusCodes.Status404NotFound, "Extra part not accepted", $"/{code} doesn't accept an extra part.")
+        };
+    }
+
+    private IActionResult Error(int status, string title, string detail)
+    {
+        if (!Request.Headers.Accept.ToString().Contains("text/html"))
+        {
+            return Problem(statusCode: status, title: title, detail: detail);
         }
 
-        return Request.Headers.Accept.ToString().Contains("text/html")
-            ? Redirect($"/#new={code}")
-            : Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Link not found",
-                detail: $"/{code} does not exist.");
+        Response.StatusCode = status;
+        return File("~/index.html", "text/html; charset=utf-8");
     }
 
     private (string Code, string Extra) ReadPath()

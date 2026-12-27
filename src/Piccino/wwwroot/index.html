@@ -40,7 +40,7 @@
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
   </svg>
 
-  <div class="page">
+  <div class="page" id="page">
     <nav class="sidebar" id="sidebar" aria-label="Sections" popover>
       <h1 class="brand"><span class="logo box"><svg class="icon" aria-hidden="true"><use href="#icon-slash"></use></svg></span>Piccino</h1>
       <div class="nav-scroll">
@@ -258,6 +258,28 @@
       </section>
     </main>
   </div>
+
+  <main class="missing" id="missing" hidden>
+    <h1 id="missing-name"></h1>
+    <p class="missing-text" id="missing-text"></p>
+    <section class="box missing-card" id="missing-link" hidden>
+      <h2 id="missing-heading"></h2>
+      <div class="missing-row" id="missing-row"></div>
+      <p class="error box" role="alert" hidden></p>
+    </section>
+    <form class="box missing-card accent" id="missing-form" novalidate hidden>
+      <label for="missing-address" id="missing-label"></label>
+      <div class="missing-row">
+        <input class="box input" id="missing-address" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the address to open">
+        <button type="submit" class="box button dark">
+          <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+          Create
+        </button>
+      </div>
+      <p class="error box" role="alert" hidden></p>
+    </form>
+    <a href="/">Go to all links</a>
+  </main>
 
   <div class="menu" id="menu" role="menu" popover></div>
 

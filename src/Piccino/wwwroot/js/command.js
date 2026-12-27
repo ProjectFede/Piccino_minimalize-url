@@ -30,6 +30,22 @@ const linkMatch = link => ({
   acceptsExtra: link.acceptsExtra
 });
 
+const groupMatch = group => ({
+  key: `group-${group.id}`,
+  code: group.name,
+  title: 'Group',
+  note: `${group.linkIds.length} ${group.linkIds.length === 1 ? 'link' : 'links'}`,
+  style: '',
+  clicks: 0,
+  groupId: group.id
+});
+
+export function matchByName(name, links, groups) {
+  const link = links.find(item => item.code === name);
+  const group = groups.find(item => item.name === name);
+  return [link && linkMatch(link), group && groupMatch(group)].filter(Boolean);
+}
+
 function extraMatch(link, extra) {
   const url = new URL(link.targetUrl);
   return {
@@ -62,15 +78,7 @@ export function findMatches(text, links, groups) {
       .map(linkMatch),
     ...groups
       .filter(group => group.name.toLowerCase().includes(words))
-      .map(group => ({
-        key: `group-${group.id}`,
-        code: group.name,
-        title: 'Group',
-        note: `${group.linkIds.length} ${group.linkIds.length === 1 ? 'link' : 'links'}`,
-        style: '',
-        clicks: 0,
-        groupId: group.id
-      }))
+      .map(groupMatch)
   ].sort((a, b) => searchRank(a.code, words) - searchRank(b.code, words) || b.clicks - a.clicks);
   return [...extra, ...matches.filter(match => match.key !== extra[1]?.key)];
 }

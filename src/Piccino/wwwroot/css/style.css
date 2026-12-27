@@ -228,6 +228,93 @@ body {
   display: none;
 }
 
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  min-height: 100dvh;
+  padding: 64px 24px;
+}
+
+.missing h1 {
+  max-width: 100%;
+  font-size: clamp(56px, 14vw, 104px);
+  letter-spacing: -3px;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.missing h1.long {
+  font-size: clamp(34px, 7vw, 64px);
+  letter-spacing: -1px;
+}
+
+.missing-text {
+  font-size: 20px;
+  text-align: center;
+}
+
+.box.missing-card {
+  width: min(660px, 100%);
+  padding: 20px 24px 24px;
+  border-radius: 13px;
+}
+
+.missing-card h2, .missing-card label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+#missing-form :focus-visible {
+  outline-color: var(--ink);
+}
+
+.missing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+}
+
+.missing-row .code {
+  flex: none;
+  padding: 3px 12px;
+  font-size: 22px;
+}
+
+.missing-row .row-text {
+  flex: 1 1 140px;
+}
+
+.missing-row .row-text .muted {
+  font-size: 14px;
+}
+
+.missing-row .input {
+  flex: 1 1 200px;
+  width: auto;
+  box-shadow: none;
+}
+
+.missing-row .button {
+  flex: none;
+  min-height: 42px;
+}
+
+.missing-card .error {
+  margin-top: 14px;
+}
+
+.missing > a {
+  margin-bottom: -46px;
+  color: var(--muted);
+}
+
 .view {
   flex: 1;
   display: flex;

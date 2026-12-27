@@ -12,12 +12,12 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
 
-const shortUrl = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+export const shortUrl = url => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 const clicks = count => `${count.toLocaleString('en-GB')} ${count === 1 ? 'click' : 'clicks'}`;
 const sum = days => days.reduce((total, day) => total + day.count, 0);
 export const isPastExpiry = link => link.expiresAt !== null && new Date(link.expiresAt) <= new Date();
 
-const endReason = link => isPastExpiry(link)
+export const endReason = link => isPastExpiry(link)
   ? `expired on ${dayFormat.format(new Date(link.expiresAt))}`
   : `${link.clickCount} of ${link.clickLimit} clicks used`;
 
