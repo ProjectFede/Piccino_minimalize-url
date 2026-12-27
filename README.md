@@ -18,7 +18,7 @@ Type `localhost:5211/gh` and your GitHub opens. For Windows and Linux, only on y
 
 **English** · [Italiano](README.it.md)
 
-![Creating a link, QR code, tag filter and dark theme](assets/piccino.gif)
+![Searching for a link, saving a new one, opening a group, a mistyped name and the light theme](assets/piccino.gif)
 
 </div>
 
@@ -43,7 +43,7 @@ You can also:
 - **Update an address that changes.** Fix it once and keep typing the same name.
 - **Set an expiry date** on links you need only for a while, such as those of a course: after that date they stop opening.
 - **Move a page to your phone.** The QR code contains the original address, not the short one, so your phone opens it even without Piccino.
-- **Tidy up.** The statistics show which links you really use and which you never open.
+- **Tidy up.** Piccino shows the links that no longer work and the ones you never open.
 
 ## Getting started
 
@@ -52,12 +52,51 @@ You can also:
 1. Download the zip from the [latest release](https://github.com/ProjectFede/Piccino/releases/latest) and extract it.
 2. Open `Piccino.exe`: Piccino opens in its own window, using Edge or Chrome. You don't need to install .NET.
 
-Short names keep working after you close the window. To stop Piccino, use the power button at the top. The app is not signed, so Windows may show a warning the first time.
+Short names keep working after you close the window. To stop Piccino, press "Stop" in Settings. The app is not signed, so Windows may show a warning the first time.
 
 ### Linux app
 
-1. Download the `.tar.gz` file from the [latest release](https://github.com/ProjectFede/Piccino/releases/latest) and extract it.
-2. Run `./Piccino` in its folder: the page opens in your browser. You don't need to install .NET.
+For 64-bit PCs (x64), tested on Ubuntu 22.04. You don't need to install .NET.
+
+1. Download the `.tar.gz` file from the [latest release](https://github.com/ProjectFede/Piccino/releases/latest) and extract it in your home folder.
+2. Start Piccino: the page opens in your browser.
+
+   ```bash
+   cd ~/Piccino
+   ./Piccino
+   ```
+
+Short names work while the terminal stays open. To stop Piccino, press "Stop" in Settings.
+
+<details>
+<summary><b>Start automatically, update or remove it on Linux</b></summary>
+
+**Start automatically**
+
+1. Create the file `~/.config/systemd/user/piccino.service`:
+
+   ```ini
+   [Unit]
+   Description=Piccino
+
+   [Service]
+   ExecStart=%h/Piccino/Piccino --OpenBrowser=false
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+2. Turn it on, then open [localhost:5211](http://localhost:5211):
+
+   ```bash
+   systemctl --user enable --now piccino
+   ```
+
+**Update:** stop Piccino and replace the folder. Your links stay.
+
+**Remove:** if you turned on the automatic start, run `systemctl --user disable --now piccino` and delete the service file. Then delete `~/Piccino` and `~/.net/Piccino`. To delete your links too, delete `~/.local/share/Piccino`.
+
+</details>
 
 ### From source
 
@@ -82,23 +121,35 @@ Press `Ctrl+C` in the terminal to stop it. The database is created automatically
 
 ## Features
 
-- **Short names** chosen by you or taken from the site: `github.com` becomes `/github`. Type one that doesn't exist and Piccino offers to create it.
-- **Groups** that open several links together: `/morning` opens your mail, calendar and tickets.
-- **Quick search**: type a few letters and press Enter to open the first result.
-- **Most used links** always at the top, and a summary of the ones you never open.
-- **Statistics** with the clicks of the last 30 days.
-- **Expiry date and click limit**, only on the links you want.
-- **Colored tags**, search, filters and sorting.
-- **Multiple selection** to delete several links or change their tag at once.
+**Open**
+
+- **One bar for everything**: type a few letters and press Enter to open a link, or paste an address to save it.
+- **From the browser's address bar**: after a short setup, `p gh` opens your GitHub.
+- **Extra part**: if you turn it on for `/gh`, `localhost:5211/gh/Piccino` opens that repository.
+- **Groups** that open several links together, in the order you choose: `/morning` opens your mail, calendar and tickets.
+- **Pinned links**: up to 5, always at the top.
+- **Keyboard shortcut** of your choice to bring Piccino to the front (Windows only).
+
+![The morning group, with the links it opens in order](assets/groups.png)
+
+**Save**
+
+- **Short names** chosen by you or taken from the site: `github.com` becomes `/github`.
+- **Cleaner addresses**: `utm_` tracking parameters are removed from new links.
+- **A button in the bookmarks bar** that saves the page you are viewing, and **import** of the bookmarks you already have.
+- **Colored tags**, an optional expiry date and an optional click limit.
 - **QR code** with the original address, to scan with your phone or download as an image.
-- **Import from your browser** and a bookmarks bar button that saves the page you are viewing.
-- **Backup** in a single file. Restoring it adds what is missing and never overwrites your links.
-- **Desktop icon** and optional **start with Windows** (Windows only).
+
+**Keep in order**
+
+- **Mistyped names**: `/trian` suggests `/trains`, or lets you create it.
+- **To review**: expired links, links that no longer work and links you have never opened.
+- **Statistics**: total clicks, and the last 7 days for each link.
+- **Undo** for 10 seconds after deleting a link, and **multiple selection** to change several at once.
+- **Backup** in a single file, also automatic once a week. Restoring it never overwrites your links.
 - **Light and dark theme**, on a page that adapts to the window.
 
-Groups keep together the links you open at the same time. The same link can be in more than one:
-
-![Three groups with their links: morning, redesign and study](assets/groups.png)
+![The page for a name that doesn't exist: it suggests /trains and lets you create /trian](assets/missing.png)
 
 ## Technical choices
 
@@ -113,7 +164,9 @@ ASP.NET Core with controllers, Entity Framework Core with SQLite, xUnit. The fro
 
 ## Data and privacy
 
-Piccino answers only on `localhost` and uses no external services, accounts or tracking. It contacts the internet only when you press "Check links now": it asks the sites you saved whether the page still exists, without cookies and without downloading it. On Windows your links are stored in `%LOCALAPPDATA%\Piccino\piccino.db`: to back them up, stop Piccino and copy that file.
+Piccino answers only on `localhost` and uses no external services, accounts or tracking. It contacts the internet only when you press "Check links now": it asks the sites you saved whether the page still exists, without cookies and without downloading it.
+
+Your links are in `%LOCALAPPDATA%\Piccino` on Windows and in `~/.local/share/Piccino` on Linux. To make a copy, press "Save" in Settings or turn on the automatic backup.
 
 ## Development
 
