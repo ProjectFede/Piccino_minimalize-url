@@ -8,6 +8,7 @@ import {
 } from './links.js';
 import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
+import { sortable } from './sort.js';
 import { colorPicker, linkCount, tagItems, tagRow, unusedColor } from './tags.js';
 
 const byId = id => document.getElementById(id);
@@ -72,7 +73,6 @@ let canAddToDesktop = false;
 let startup = { isSupported: false, isEnabled: false };
 let menuButton = null;
 let deletion = null;
-let draggedCard = null;
 
 const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
 const currentGroup = () => groups.find(group => section === `group-${group.id}`);
@@ -434,6 +434,20 @@ async function addToGroup(group, ids) {
   stopSelecting();
   await refresh();
   showToast(`${linkCount(ids.length)} added to /${group.name}`);
+}
+
+async function saveGroupOrder(group, ids, message) {
+  try {
+    await finishDelete();
+    await api.updateGroup(group.id, { name: group.name, linkIds: ids });
+    await refresh();
+    if (message) {
+      showToast(message);
+    }
+  } catch (error) {
+    render();
+    showToast(error.message, true);
+  }
 }
 
 async function removeFromGroup(group, link) {
@@ -1125,54 +1139,19 @@ byId('skip-pins').addEventListener('click', () => {
   commandText.focus();
 });
 
-const cardIds = () => [...byId('pinned').children].map(card => Number(card.dataset.id));
-
-byId('pinned').addEventListener('dragstart', event => {
-  draggedCard = event.target.closest('.quick');
-  draggedCard.classList.add('dragged');
+sortable(byId('pinned'), '.quick', {
+  stepOf: event => (event.ctrlKey ? { ArrowLeft: -1, ArrowRight: 1 }[event.key] : 0),
+  getSave: () => savePinned,
+  onCancel: render
 });
 
-byId('pinned').addEventListener('dragover', event => {
-  const card = event.target.closest('.quick');
-  if (!draggedCard) {
-    return;
-  }
-  event.preventDefault();
-  if (card && card !== draggedCard) {
-    const cards = [...byId('pinned').children];
-    card[cards.indexOf(draggedCard) < cards.indexOf(card) ? 'after' : 'before'](draggedCard);
-  }
-});
-
-byId('pinned').addEventListener('drop', event => {
-  if (draggedCard) {
-    event.preventDefault();
-    draggedCard = null;
-    savePinned(cardIds());
-  }
-});
-
-byId('pinned').addEventListener('dragend', () => {
-  if (draggedCard) {
-    draggedCard = null;
-    render();
-  }
-});
-
-byId('pinned').addEventListener('keydown', event => {
-  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  if (!step || !event.ctrlKey) {
-    return;
-  }
-  event.preventDefault();
-  const ids = cardIds();
-  const id = Number(event.target.closest('.quick').dataset.id);
-  const index = ids.indexOf(id);
-  if (ids[index + step] !== undefined) {
-    ids.splice(index, 1);
-    ids.splice(index + step, 0, id);
-    savePinned(ids, `Moved to position ${index + step + 1}`);
-  }
+sortable(byId('group-view'), '.group-row', {
+  stepOf: event => (event.target.closest('.group-grip') ? { ArrowUp: -1, ArrowDown: 1 }[event.key] : 0),
+  getSave: () => {
+    const group = currentGroup();
+    return (ids, message) => saveGroupOrder(group, ids, message);
+  },
+  onCancel: render
 });
 
 byId('manage-groups').addEventListener('click', () => showGroups());

@@ -15,7 +15,7 @@ public class BackupService(PiccinoDbContext db)
             .Include(l => l.DailyClicks)
             .OrderBy(l => l.Id)
             .ToListAsync();
-        var groups = await db.Groups.AsNoTracking().Include(g => g.Links).OrderBy(g => g.Name).ToListAsync();
+        var groups = await db.Groups.AsNoTracking().Include(g => g.Links).ThenInclude(l => l.Link).OrderBy(g => g.Name).ToListAsync();
 
         return new(
             [.. tags.Select(t => new BackupTag(t.Name, t.Color))],
@@ -23,7 +23,7 @@ public class BackupService(PiccinoDbContext db)
                 l.Code, l.TargetUrl, l.Title, l.CreatedAt, l.ExpiresAt, l.ClickLimit, l.ClickCount, l.Tag?.Name,
                 [.. l.DailyClicks.OrderBy(c => c.Date).Select(c => new DailyClicksResponse(c.Date, c.Count))],
                 l.AcceptsExtra))],
-            [.. groups.Select(g => new BackupGroup(g.Name, [.. g.Links.OrderBy(l => l.Id).Select(l => l.Code)]))],
+            [.. groups.Select(g => new BackupGroup(g.Name, [.. g.GetOrderedLinks().Select(l => l.Link.Code)]))],
             [.. links.Where(l => l.PinOrder is not null).OrderBy(l => l.PinOrder).Select(l => l.Code)]);
     }
 
@@ -87,7 +87,11 @@ public class BackupService(PiccinoDbContext db)
                 db.Groups.Add(new()
                 {
                     Name = saved.Name,
-                    Links = [.. saved.Links.Select(code => links.GetValueOrDefault(code)).OfType<ShortLink>().Distinct()]
+                    Links = [.. saved.Links
+                        .Select(code => links.GetValueOrDefault(code))
+                        .OfType<ShortLink>()
+                        .Distinct()
+                        .Select((link, position) => new GroupLink { Link = link, Position = position })]
                 });
             }
         }

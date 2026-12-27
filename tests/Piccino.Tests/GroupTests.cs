@@ -48,6 +48,25 @@ public class GroupTests : ApiTest
     }
 
     [Fact]
+    public async Task Keeps_and_opens_links_in_the_chosen_order()
+    {
+        var a = await CreateAsync(Request("a", "https://example.com/a"));
+        var b = await CreateAsync(Request("b", "https://example.com/b"));
+        var c = await CreateAsync(Request("c", "https://example.com/c"));
+        var group = await CreateGroupAsync("morning", c.Id, a.Id);
+        Assert.Equal([c.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+
+        await Client.PutAsJsonAsync($"/api/groups/{group.Id}", new GroupRequest("morning", [b.Id, c.Id, a.Id]));
+        Assert.Equal([b.Id, c.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+
+        await Client.PutAsync($"/api/groups/{group.Id}/open", null);
+        Assert.Equal(["https://example.com/b", "https://example.com/c", "https://example.com/a"], OpenedPages);
+
+        await Client.DeleteAsync($"/api/links/{c.Id}");
+        Assert.Equal([b.Id, a.Id], Assert.Single(await GetGroupsAsync()).LinkIds);
+    }
+
+    [Fact]
     public async Task Does_not_open_piccino_itself()
     {
         var loop = await CreateAsync(Request("loop", "http://localhost/morning"));

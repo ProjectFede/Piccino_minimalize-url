@@ -18,7 +18,7 @@ public class BackupTests : ApiTest
         var work = await CreateTagAsync("work", TagColor.Pink);
         var a = await CreateAsync(Request("a", "https://example.com/a", "First", work, expiresAt, 5, acceptsExtra: true));
         var b = await CreateAsync(Request("b"));
-        await CreateGroupAsync("morning", a.Id, b.Id);
+        await CreateGroupAsync("morning", b.Id, a.Id);
         await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([b.Id, a.Id]));
         await Client.GetAsync("/a");
         var backup = await Client.GetStringAsync("/api/backup");
