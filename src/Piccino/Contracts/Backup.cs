@@ -21,7 +21,8 @@ public record BackupLink(
     [Range(0, int.MaxValue)] int ClickCount,
     string? Tag,
     DailyClicksResponse[] DailyClicks,
-    bool AcceptsExtra = false) : IValidatableObject
+    bool AcceptsExtra = false,
+    bool IsKept = false) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         new LinkRequest(TargetUrl, null, Title, null, ExpiresAt, ClickLimit)

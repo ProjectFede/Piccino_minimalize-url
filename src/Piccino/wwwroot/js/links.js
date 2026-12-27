@@ -2,7 +2,7 @@ import { element, icon } from './dom.js';
 
 const recentDays = 30;
 const chartDays = 7;
-const unusedDays = 30;
+const unusedDays = 7;
 const shownCodeLength = 13;
 const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
 const longDayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -44,6 +44,19 @@ function names(link) {
     : { title: link.title, url };
 }
 
+function dayText(date) {
+  const now = new Date();
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);
+  return days <= 0 ? 'today'
+    : days === 1 ? 'yesterday'
+      : days === 2 ? '2 days ago'
+        : days < 7 ? longWeekdayFormat.format(date)
+          : days < 14 ? 'last week'
+            : days < 28 ? `${Math.floor(days / 7)} weeks ago`
+              : 'last month';
+}
+
 function lastOpened(link) {
   if (link.clickCount === 0) {
     return { text: 'never', title: null, date: '' };
@@ -56,16 +69,7 @@ function lastOpened(link) {
 
   const [year, month, day] = last.date.split('-').map(Number);
   const date = new Date(year, month - 1, day);
-  const now = new Date();
-  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - date) / 86400000);
-  const text = days <= 0 ? 'today'
-    : days === 1 ? 'yesterday'
-      : days === 2 ? '2 days ago'
-        : days < 7 ? longWeekdayFormat.format(date)
-          : days < 14 ? 'last week'
-            : days < 28 ? `${Math.floor(days / 7)} weeks ago`
-              : 'last month';
-  return { text, title: longDayFormat.format(date), date: last.date };
+  return { text: dayText(date), title: longDayFormat.format(date), date: last.date };
 }
 
 export const lastOpenedDate = link => lastOpened(link).date;
@@ -104,11 +108,18 @@ export function quickLink(link, index) {
 
 export function linksToReview(links) {
   const oldest = Date.now() - unusedDays * 86400000;
+  const isBroken = link => link.isActive && Number.isInteger(link.checkError);
   return {
+    broken: links.filter(isBroken),
     expired: links.filter(link => !link.isActive),
-    unused: links.filter(link => link.isActive && link.clickCount === 0 && Date.parse(link.createdAt) < oldest)
+    unused: links.filter(link =>
+      link.isActive && !isBroken(link) && !link.isKept && link.clickCount === 0 && Date.parse(link.createdAt) < oldest)
   };
 }
+
+export const checkNote = link =>
+  `${link.checkError ? `Error ${link.checkError}` : 'No answer'}, checked ${dayText(new Date(link.checkedAt))}`;
+export const endNote = link => endReason(link).replace(/^e/, 'E');
 
 export function reviewSection(name, reason, rows) {
   return element('section', {},
@@ -116,13 +127,12 @@ export function reviewSection(name, reason, rows) {
     element('ul', { class: 'box rows' }, ...rows));
 }
 
-export function reviewRow(link, { onExtend, onDelete }) {
+export function reviewRow(link, { note, fix, onFix, onDelete }) {
   const { title, url } = names(link);
   return element('li', { class: 'review-row' },
     codeLink(link),
-    rowText(title, link.isActive ? url : endReason(link).replace(/^e/, 'E')),
-    onExtend && element('button', { type: 'button', class: 'box button', 'data-key': `extend-${link.id}`, onclick: onExtend },
-      isPastExpiry(link) ? 'Extend' : 'Raise limit'),
+    rowText(title, note ?? url),
+    element('button', { type: 'button', class: 'box button', 'data-key': `fix-${link.id}`, onclick: onFix }, fix),
     element('button', { type: 'button', class: 'box button delete', 'data-key': `remove-${link.id}`, onclick: onDelete }, 'Delete'));
 }
 

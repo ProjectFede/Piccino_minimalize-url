@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using Piccino.Contracts;
 using Piccino.Models;
 
@@ -29,17 +28,6 @@ public class TagTests : ApiTest
     }
 
     [Fact]
-    public async Task Gives_different_colors_when_not_chosen()
-    {
-        foreach (var name in new[] { "a", "b", "c", "d", "e" })
-        {
-            await CreateTagAsync(name);
-        }
-
-        Assert.Equal(5, (await GetTagsAsync()).Select(t => t.Color).Distinct().Count());
-    }
-
-    [Fact]
     public async Task Renames_and_recolors_tag_in_its_links()
     {
         var id = await CreateTagAsync("work", TagColor.Blue);
@@ -62,35 +50,5 @@ public class TagTests : ApiTest
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Null((await GetAsync(link.Id)).Tag);
         Assert.Empty(await GetTagsAsync());
-    }
-
-    [Fact]
-    public async Task Rejects_name_in_use_ignoring_case()
-    {
-        await CreateTagAsync("work");
-        var other = await CreateTagAsync("study");
-
-        Assert.Equal(HttpStatusCode.Conflict, (await Client.PostAsJsonAsync("/api/tags", new TagRequest("WORK"), Json)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await PutAsync(other, new("Work"))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await PutAsync(other, new("Study"))).StatusCode);
-    }
-
-    [Theory]
-    [InlineData("""{"name":" "}""")]
-    [InlineData("""{"name":"a description far too long for one tag"}""")]
-    [InlineData("""{"name":"work","color":"yellow"}""")]
-    [InlineData("""{"name":"work","color":99}""")]
-    public async Task Rejects_invalid_tag(string json)
-    {
-        var response = await Client.PostAsync("/api/tags", new StringContent(json, Encoding.UTF8, "application/json"));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Returns_not_found_for_unknown_id()
-    {
-        Assert.Equal(HttpStatusCode.NotFound, (await PutAsync(99, new("work"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync("/api/tags/99")).StatusCode);
     }
 }

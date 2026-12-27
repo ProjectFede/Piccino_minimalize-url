@@ -373,6 +373,10 @@ body {
   list-style: none;
 }
 
+#check-links {
+  min-height: 40px;
+}
+
 .review-row, .group-row {
   display: grid;
   align-items: center;

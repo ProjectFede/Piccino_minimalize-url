@@ -6,7 +6,7 @@ namespace Piccino.Controllers;
 
 [ApiController]
 [Route("api/links")]
-public class LinksController(LinkService links) : ControllerBase
+public class LinksController(LinkService links, LinkChecker checker) : ControllerBase
 {
     [HttpGet]
     public Task<List<LinkResponse>> GetAll(string? search, LinkStatus? status, string? tag) =>
@@ -74,6 +74,21 @@ public class LinksController(LinkService links) : ControllerBase
         var result = await links.ChangeTagAsync(request.Ids!, request.TagId);
         return result == SaveResult.Saved ? NoContent() : SaveError(result);
     }
+
+    [HttpPut("check")]
+    public async Task<ActionResult<CheckResult>> Check(CancellationToken cancellationToken)
+    {
+        var result = await checker.CheckAsync(cancellationToken);
+        return result is null
+            ? Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "No site answered",
+                detail: "None of your sites answered, so nothing was changed. Check your connection and try again.")
+            : result;
+    }
+
+    [HttpPut("{id:int}/keep")]
+    public async Task<IActionResult> Keep(int id) => await links.KeepAsync(id) ? NoContent() : NotFound();
 
     [HttpPut("pinned")]
     public async Task<IActionResult> Pin(PinLinksRequest request)

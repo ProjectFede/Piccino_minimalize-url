@@ -81,6 +81,12 @@ namespace Piccino.Data.Migrations
                     b.Property<bool>("AcceptsExtra")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CheckError")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("ClickCount")
                         .HasColumnType("INTEGER");
 
@@ -98,6 +104,9 @@ namespace Piccino.Data.Migrations
 
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsKept")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("PinOrder")
                         .HasColumnType("INTEGER");

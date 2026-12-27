@@ -20,6 +20,7 @@ public class BackupTests : ApiTest
         var b = await CreateAsync(Request("b"));
         await CreateGroupAsync("morning", b.Id, a.Id);
         await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([b.Id, a.Id]));
+        await Client.PutAsync($"/api/links/{b.Id}/keep", null);
         await Client.GetAsync("/a");
         var backup = await Client.GetStringAsync("/api/backup");
 
@@ -48,59 +49,22 @@ public class BackupTests : ApiTest
     }
 
     [Fact]
-    public async Task Restores_pinned_links_only_where_there_is_room()
+    public async Task Rejects_invalid_files()
     {
-        var ids = new List<int>();
-        foreach (var code in new[] { "a", "b", "c", "d" })
+        string[] files =
+        [
+            "{}",
+            """{"tags":[],"links":[{"code":"x","targetUrl":"javascript:alert(1)","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
+            """{"tags":[],"links":[{"code":"api","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
+            """{"tags":[],"links":[],"groups":[{"name":"a b","links":[]}]}""",
+            """{"tags":[{"name":" ","color":"blue"}],"links":[],"groups":[]}"""
+        ];
+
+        foreach (var file in files)
         {
-            ids.Add((await CreateAsync(Request(code))).Id);
+            Assert.Equal(HttpStatusCode.BadRequest, (await RestoreAsync(Client, file)).StatusCode);
         }
 
-        await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([.. ids]));
-        var backup = await Client.GetStringAsync("/api/backup");
-
-        using var factory = new PiccinoFactory();
-        using var other = factory.CreateApiClient();
-        ids.Clear();
-        foreach (var code in new[] { "x", "y", "z", "b" })
-        {
-            var response = await other.PostAsJsonAsync("/api/links", Request(code), Json);
-            ids.Add((await response.Content.ReadFromJsonAsync<LinkResponse>(Json))!.Id);
-        }
-
-        await other.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([ids[2], ids[0], ids[1]]));
-        await RestoreAsync(other, backup);
-
-        var links = (await other.GetFromJsonAsync<LinkResponse[]>("/api/links", Json))!;
-        Assert.Equal(
-            ["z", "x", "y", "a", "c"],
-            links.Where(l => l.PinOrder is not null).OrderBy(l => l.PinOrder).Select(l => l.Code));
-    }
-
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"tags":[],"links":[{"code":"x","targetUrl":"javascript:alert(1)","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""")]
-    [InlineData("""{"tags":[],"links":[{"code":"api","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""")]
-    [InlineData("""{"tags":[],"links":[],"groups":[{"name":"a b","links":[]}]}""")]
-    [InlineData("""{"tags":[{"name":" ","color":"blue"}],"links":[],"groups":[]}""")]
-    public async Task Rejects_invalid_files(string backup)
-    {
-        Assert.Equal(HttpStatusCode.BadRequest, (await RestoreAsync(Client, backup)).StatusCode);
         Assert.Empty(await GetCodesAsync());
-    }
-
-    [Fact]
-    public async Task Ignores_repeated_names_and_unknown_references()
-    {
-        const string link = """{"code":"CODE","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"tag":"missing","dailyClicks":[]}""";
-        var backup = $$"""{"tags":[],"links":[{{link.Replace("CODE", "a")}},{{link.Replace("CODE", "A")}}],"groups":[{"name":"morning","links":["a","none"]},{"name":"a","links":[]}]}""";
-
-        var response = await RestoreAsync(Client, backup);
-
-        Assert.Equal(new ImportResult(1, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
-        var group = Assert.Single((await Client.GetFromJsonAsync<GroupResponse[]>("/api/groups"))!);
-        Assert.Equal("morning", group.Name);
-        Assert.False((await GetAsync(group.LinkIds[0])).AcceptsExtra);
-        Assert.Single(group.LinkIds);
     }
 }

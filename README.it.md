@@ -115,7 +115,7 @@ ASP.NET Core con controller, Entity Framework Core con SQLite, xUnit. Il fronten
 
 ## Dati e privacy
 
-Piccino risponde solo su `localhost` e non usa servizi esterni, account o tracciamento. Su Windows i link sono in `%LOCALAPPDATA%\Piccino\piccino.db`: per fare un backup, spegni Piccino e copia quel file.
+Piccino risponde solo su `localhost` e non usa servizi esterni, account o tracciamento. Contatta internet solo quando premi "Check links now": chiede ai siti che hai salvato se la pagina esiste ancora, senza cookie e senza scaricarla. Su Windows i link sono in `%LOCALAPPDATA%\Piccino\piccino.db`: per fare un backup, spegni Piccino e copia quel file.
 
 ## Sviluppo
 

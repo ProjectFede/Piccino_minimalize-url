@@ -113,7 +113,7 @@ ASP.NET Core with controllers, Entity Framework Core with SQLite, xUnit. The fro
 
 ## Data and privacy
 
-Piccino answers only on `localhost` and uses no external services, accounts or tracking. On Windows your links are stored in `%LOCALAPPDATA%\Piccino\piccino.db`: to back them up, stop Piccino and copy that file.
+Piccino answers only on `localhost` and uses no external services, accounts or tracking. It contacts the internet only when you press "Check links now": it asks the sites you saved whether the page still exists, without cookies and without downloading it. On Windows your links are stored in `%LOCALAPPDATA%\Piccino\piccino.db`: to back them up, stop Piccino and copy that file.
 
 ## Development
 
