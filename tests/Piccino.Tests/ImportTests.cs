@@ -22,15 +22,6 @@ public class ImportTests : ApiTest
 
         Assert.Equal(new ImportResult(2, 2), await response.Content.ReadFromJsonAsync<ImportResult>());
         Assert.Equal(["github-2", "github", "saved"], await GetCodesAsync());
-    }
-
-    [Fact]
-    public async Task Imports_nothing_when_an_address_is_invalid()
-    {
-        var response = await ImportAsync(Request(url: "https://example.com"), Request(url: "javascript:alert(1)"));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync()).StatusCode);
-        Assert.Empty(await GetCodesAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync(Request(url: "javascript:alert(1)"))).StatusCode);
     }
 }

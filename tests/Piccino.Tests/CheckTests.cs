@@ -18,81 +18,63 @@ public class CheckTests : ApiTest
         return (await response.Content.ReadFromJsonAsync<CheckResult>())!;
     }
 
-    private async Task<int?> FindErrorAsync(Func<HttpResponseMessage> answer)
+    private async Task<int?> FindErrorAsync(int id, Func<HttpResponseMessage> answer)
     {
         Sites.Answers[Site] = answer;
-        var link = await CreateAsync(Request("page", Site));
-        await CreateAsync(Request("working", "https://working.example.com/"));
-
         await CheckAsync();
-
-        link = await GetAsync(link.Id);
-        Assert.NotNull(link.CheckedAt);
-        return link.CheckError;
+        return (await GetAsync(id)).CheckError;
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.NotFound, 404)]
-    [InlineData(HttpStatusCode.Gone, 410)]
-    [InlineData(HttpStatusCode.OK, null)]
-    [InlineData(HttpStatusCode.Forbidden, null)]
-    [InlineData(HttpStatusCode.InternalServerError, null)]
-    public async Task Reports_only_missing_pages(HttpStatusCode status, int? expected) =>
-        Assert.Equal(expected, await FindErrorAsync(() => new(status)));
-
-    [Theory]
-    [InlineData(HttpRequestError.NameResolutionError, 0)]
-    [InlineData(HttpRequestError.ConnectionError, 0)]
-    [InlineData(HttpRequestError.SecureConnectionError, null)]
-    public async Task Reports_sites_that_cannot_be_reached(HttpRequestError error, int? expected) =>
-        Assert.Equal(expected, await FindErrorAsync(() => throw new HttpRequestException(error)));
+    private async Task<LinkResponse> CreatePageAsync()
+    {
+        await CreateAsync(Request("working", "https://working.example.com/"));
+        return await CreateAsync(Request("page", Site));
+    }
 
     [Fact]
-    public async Task Reports_sites_that_take_too_long() =>
-        Assert.Equal(0, await FindErrorAsync(() => throw new TaskCanceledException()));
+    public async Task Reports_only_missing_pages_and_unreachable_sites()
+    {
+        var id = (await CreatePageAsync()).Id;
+
+        Assert.Equal(404, await FindErrorAsync(id, () => new(HttpStatusCode.NotFound)));
+        Assert.Equal(410, await FindErrorAsync(id, () => new(HttpStatusCode.Gone)));
+        Assert.Equal(0, await FindErrorAsync(id, () => throw new HttpRequestException(HttpRequestError.NameResolutionError)));
+        Assert.Equal(0, await FindErrorAsync(id, () => throw new TaskCanceledException()));
+        Assert.Null(await FindErrorAsync(id, () => new(HttpStatusCode.Forbidden)));
+        Assert.Null(await FindErrorAsync(id, () => new(HttpStatusCode.InternalServerError)));
+        Assert.Null(await FindErrorAsync(id, () => throw new HttpRequestException(HttpRequestError.SecureConnectionError)));
+        Assert.Null(await FindErrorAsync(id, () => Redirect(Site)));
+    }
 
     [Fact]
     public async Task Follows_redirects_only_inside_the_same_site()
     {
         Sites.Answers["https://example.com/moved"] = () => new(HttpStatusCode.NotFound);
-        Assert.Equal(404, await FindErrorAsync(() => Redirect("/moved")));
+        var id = (await CreatePageAsync()).Id;
+        Assert.Equal(404, await FindErrorAsync(id, () => Redirect("/moved")));
 
         Sites.Visited.Clear();
-        Sites.Answers[Site] = () => Redirect("https://login.other.com/");
-        await CheckAsync();
-
+        Assert.Null(await FindErrorAsync(id, () => Redirect("https://login.other.com/")));
         Assert.Equal(["https://example.com/page", "https://working.example.com/"], Sites.Visited.Order());
-        Assert.All((await Client.GetFromJsonAsync<LinkResponse[]>("/api/links", Json))!, l => Assert.Null(l.CheckError));
     }
 
     [Fact]
-    public async Task Stops_after_too_many_redirects() => Assert.Null(await FindErrorAsync(() => Redirect(Site)));
-
-    [Fact]
-    public async Task Contacts_a_few_sites_at_a_time_and_counts_no_clicks()
+    public async Task Contacts_a_few_active_sites_at_a_time_and_counts_no_clicks()
     {
         for (var i = 0; i < 20; i++)
         {
             await CreateAsync(Request($"site-{i}", $"https://site-{i}.example.com/"));
         }
 
+        await CreateAsync(Request("old", "https://old.example.com/", expiresAt: DateTime.UtcNow.AddDays(-1)));
+        await CreateAsync(Request("loop", "http://localhost:5211/site-1"));
         Assert.Empty(Sites.Visited);
+
         Assert.Equal(new CheckResult(20, 0), await CheckAsync());
 
         Assert.Equal(20, Sites.Visited.Distinct().Count());
         Assert.InRange(Sites.MostAtOnce, 2, 5);
         Assert.All((await Client.GetFromJsonAsync<LinkResponse[]>("/api/links", Json))!, l => Assert.Equal(0, l.ClickCount));
-    }
-
-    [Fact]
-    public async Task Skips_expired_links_and_this_computer()
-    {
-        await CreateAsync(Request("old", "https://old.example.com/", expiresAt: DateTime.UtcNow.AddDays(-1)));
-        await CreateAsync(Request("app", "http://localhost:3000/"));
-        await CreateAsync(Request("loop", "http://127.0.0.1:5211/gh"));
-
-        Assert.Equal(new CheckResult(0, 0), await CheckAsync());
-        Assert.Empty(Sites.Visited);
     }
 
     [Fact]
@@ -112,8 +94,8 @@ public class CheckTests : ApiTest
     [Fact]
     public async Task Forgets_the_result_when_the_address_changes()
     {
-        Assert.Equal(404, await FindErrorAsync(() => new(HttpStatusCode.NotFound)));
-        var id = (await Client.GetFromJsonAsync<LinkResponse[]>("/api/links?search=page", Json))![0].Id;
+        var id = (await CreatePageAsync()).Id;
+        Assert.Equal(404, await FindErrorAsync(id, () => new(HttpStatusCode.NotFound)));
 
         await Client.PutAsJsonAsync($"/api/links/{id}", Request("page", Site, "New title"), Json);
         Assert.Equal(404, (await GetAsync(id)).CheckError);

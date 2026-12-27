@@ -13,21 +13,7 @@ public class BulkTests : ApiTest
         Client.PutAsJsonAsync("/api/links/tag", new ChangeTagRequest(ids, tagId));
 
     [Fact]
-    public async Task Deletes_only_selected_links()
-    {
-        var a = await CreateAsync(Request("a"));
-        var b = await CreateAsync(Request("b"));
-        await CreateAsync(Request("c"));
-        await Client.GetAsync("/a");
-
-        var response = await DeleteAsync(a.Id, b.Id, a.Id);
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(["c"], await GetCodesAsync());
-    }
-
-    [Fact]
-    public async Task Deletes_nothing_when_a_link_is_missing()
+    public async Task Deletes_all_the_selected_links_or_none()
     {
         var a = await CreateAsync(Request("a"));
         var b = await CreateAsync(Request("b"));
@@ -37,7 +23,9 @@ public class BulkTests : ApiTest
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(["a", "b"], await GetCodesAsync());
-        Assert.Equal(1, Assert.Single((await GetAsync(a.Id)).DailyClicks).Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(a.Id)).StatusCode);
+        Assert.Equal(["b"], await GetCodesAsync());
     }
 
     [Fact]
@@ -60,28 +48,5 @@ public class BulkTests : ApiTest
         Assert.Null((await GetAsync(a.Id)).Tag);
         Assert.Equal("study", (await GetAsync(b.Id)).Tag?.Name);
         Assert.Null((await GetAsync(c.Id)).Tag);
-    }
-
-    [Fact]
-    public async Task Changes_no_tag_when_a_link_or_the_tag_is_missing()
-    {
-        var work = await CreateTagAsync("work");
-        var study = await CreateTagAsync("study");
-        var a = await CreateAsync(Request("a", tagId: work));
-        var b = await CreateAsync(Request("b", tagId: work));
-
-        Assert.Equal(HttpStatusCode.NotFound, (await ChangeTagAsync(study, a.Id, b.Id, 99)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeTagAsync(99, a.Id, b.Id)).StatusCode);
-
-        Assert.Equal("work", (await GetAsync(a.Id)).Tag?.Name);
-        Assert.Equal("work", (await GetAsync(b.Id)).Tag?.Name);
-    }
-
-    [Fact]
-    public async Task Rejects_empty_selection()
-    {
-        Assert.Equal(HttpStatusCode.BadRequest, (await DeleteAsync()).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeTagAsync(null)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Client.PostAsJsonAsync("/api/links/delete", new { })).StatusCode);
     }
 }

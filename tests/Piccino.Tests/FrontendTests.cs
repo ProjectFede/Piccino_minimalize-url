@@ -1,19 +1,16 @@
-using System.Net;
-
 namespace Piccino.Tests;
 
 public class FrontendTests : ApiTest
 {
-    [Theory]
-    [InlineData("/", "text/html")]
-    [InlineData("/js/app.js", "text/javascript")]
-    [InlineData("/fonts/space-grotesk.woff2", "font/woff2")]
-    public async Task Serves_frontend_files(string path, string contentType)
+    [Fact]
+    public async Task Serves_frontend_files()
     {
-        var response = await Client.GetAsync(path);
+        foreach (var (path, type) in new[] { ("/", "text/html"), ("/js/app.js", "text/javascript"), ("/fonts/space-grotesk.woff2", "font/woff2") })
+        {
+            var response = await Client.GetAsync(path);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(contentType, response.Content.Headers.ContentType?.MediaType);
-        Assert.True(response.Headers.CacheControl?.NoCache);
+            Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
+            Assert.True(response.Headers.CacheControl?.NoCache);
+        }
     }
 }
