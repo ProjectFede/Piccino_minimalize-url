@@ -85,6 +85,7 @@ public class ManageLinksTests : ApiTest
     public async Task Returns_not_found_for_unknown_id()
     {
         Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync("/api/links/99")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync("/api/links/99/qr")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await PutAsync(99, Request())).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Client.DeleteAsync("/api/links/99")).StatusCode);
     }

@@ -27,6 +27,15 @@ builder.Services.AddScoped<LinkService>();
 builder.Services.AddScoped<TagService>();
 builder.Services.AddScoped<GroupService>();
 builder.Services.AddScoped<BackupService>();
+builder.Services.AddScoped<LinkChecker>();
+builder.Services.AddHttpClient(LinkChecker.ClientName, client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Piccino)");
+        client.DefaultRequestHeaders.Accept.ParseAdd("text/html,*/*;q=0.8");
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<Shortcuts>();
 builder.Services.AddSingleton<Browser>();
 

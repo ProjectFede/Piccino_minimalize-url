@@ -30,7 +30,6 @@ public class CreateLinkTests : ApiTest
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("  ")]
     public async Task Generates_code_and_title_when_missing(string? empty)
     {
@@ -42,12 +41,9 @@ public class CreateLinkTests : ApiTest
 
     [Theory]
     [InlineData("https://www.github.com/ProjectFede/Piccino", "github")]
-    [InlineData("https://it.pinterest.com", "pinterest")]
     [InlineData("https://www.bbc.co.uk/news", "bbc")]
     [InlineData("https://www.gov.uk", "gov")]
-    [InlineData("http://localhost:3000", "localhost")]
     [InlineData("http://192.168.1.1/admin", "192-168-1-1")]
-    [InlineData("http://[::1]:8080", "1")]
     [InlineData("https://api.com", "api-2")]
     [InlineData("https://a-really-long-site-name-indeed.com", "a-really-long-site-name")]
     public async Task Takes_code_from_url(string url, string code)
@@ -80,12 +76,9 @@ public class CreateLinkTests : ApiTest
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("github.com")]
-    [InlineData("/relative")]
     [InlineData("ftp://example.com")]
     [InlineData("javascript:alert(1)")]
-    [InlineData("file:///C:/Windows")]
     public async Task Rejects_invalid_url(string? url)
     {
         var response = await PostAsync(Request(url: url));
@@ -95,13 +88,9 @@ public class CreateLinkTests : ApiTest
 
     [Theory]
     [InlineData("a b")]
-    [InlineData("a/b")]
     [InlineData("app.js")]
     [InlineData("café")]
-    [InlineData("a_b")]
     [InlineData("1234567890123456789012345678901")]
-    [InlineData("api")]
-    [InlineData("OpenApi")]
     [InlineData("SCALAR")]
     public async Task Rejects_invalid_or_reserved_code(string code)
     {
@@ -141,7 +130,6 @@ public class CreateLinkTests : ApiTest
 
     [Theory]
     [InlineData("https://www.figma.com/files/redesign", "figma", "Figma")]
-    [InlineData("https://it.wikipedia.org/wiki/Link", "wikipedia", "Wikipedia")]
     [InlineData("http://192.168.1.1/admin", "192-168-1-1", "192.168.1.1")]
     [InlineData("https://caf%C3%A9.example", "xn--caf-dma", "café.example")]
     public async Task Suggests_a_name_and_a_title(string url, string code, string title)

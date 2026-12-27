@@ -22,7 +22,8 @@ public class BackupService(PiccinoDbContext db)
             [.. links.Select(l => new BackupLink(
                 l.Code, l.TargetUrl, l.Title, l.CreatedAt, l.ExpiresAt, l.ClickLimit, l.ClickCount, l.Tag?.Name,
                 [.. l.DailyClicks.OrderBy(c => c.Date).Select(c => new DailyClicksResponse(c.Date, c.Count))],
-                l.AcceptsExtra))],
+                l.AcceptsExtra,
+                l.IsKept))],
             [.. groups.Select(g => new BackupGroup(g.Name, [.. g.GetOrderedLinks().Select(l => l.Link.Code)]))],
             [.. links.Where(l => l.PinOrder is not null).OrderBy(l => l.PinOrder).Select(l => l.Code)]);
     }
@@ -57,6 +58,7 @@ public class BackupService(PiccinoDbContext db)
                 ClickLimit = saved.ClickLimit,
                 ClickCount = saved.ClickCount,
                 AcceptsExtra = saved.AcceptsExtra,
+                IsKept = saved.IsKept,
                 Tag = saved.Tag is null ? null : tags.GetValueOrDefault(saved.Tag),
                 DailyClicks = [.. saved.DailyClicks
                     .DistinctBy(c => c.Date)

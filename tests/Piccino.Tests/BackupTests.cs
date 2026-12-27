@@ -20,6 +20,7 @@ public class BackupTests : ApiTest
         var b = await CreateAsync(Request("b"));
         await CreateGroupAsync("morning", b.Id, a.Id);
         await Client.PutAsJsonAsync("/api/links/pinned", new PinLinksRequest([b.Id, a.Id]));
+        await Client.PutAsync($"/api/links/{b.Id}/keep", null);
         await Client.GetAsync("/a");
         var backup = await Client.GetStringAsync("/api/backup");
 

@@ -150,6 +150,9 @@ public class LinkService(PiccinoDbContext db)
         return SaveResult.Saved;
     }
 
+    public async Task<bool> KeepAsync(int id) =>
+        await db.ShortLinks.Where(l => l.Id == id).ExecuteUpdateAsync(s => s.SetProperty(l => l.IsKept, true)) > 0;
+
     public async Task<SaveResult> PinAsync(int[] ids)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -247,6 +250,12 @@ public class LinkService(PiccinoDbContext db)
         if (request.TagId is not null && link.Tag is null)
         {
             return SaveResult.UnknownTag;
+        }
+
+        if (link.TargetUrl != request.TargetUrl)
+        {
+            link.CheckedAt = null;
+            link.CheckError = null;
         }
 
         link.TargetUrl = request.TargetUrl!;

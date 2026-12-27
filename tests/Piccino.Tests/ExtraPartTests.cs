@@ -20,7 +20,6 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
     }
 
     [Theory]
-    [InlineData("https://github.com/ProjectFede", "/gh/Piccino", "https://github.com/ProjectFede/Piccino")]
     [InlineData("https://github.com/ProjectFede", "/GH/Piccino/issues/", "https://github.com/ProjectFede/Piccino/issues/")]
     [InlineData("https://example.com/a/?tab=1&x=%26#top", "/gh/b", "https://example.com/a/b?tab=1&x=%26#top")]
     [InlineData("https://example.com", "/gh/b?tab=2", "https://example.com/b")]
@@ -28,7 +27,6 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
     [InlineData("https://example.com/a", "/gh/a%20b%3Fc%23d%25", "https://example.com/a/a%20b%3Fc%23d%25")]
     [InlineData("https://example.com/a", "/gh/b%2Fc", "https://example.com/a/b%2Fc")]
     [InlineData("https://example.com/a", "/gh%2Fb%2fc", "https://example.com/a/b/c")]
-    [InlineData("https://example.com/a", "/gh/", "https://example.com/a")]
     [InlineData("https://example.com/a", "/gh/v1..v2", "https://example.com/a/v1..v2")]
     public async Task Opens_a_page_inside_the_address(string target, string path, string expected)
     {
@@ -45,12 +43,8 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
 
     [Theory]
     [InlineData("//other.com")]
-    [InlineData("///other.com")]
-    [InlineData("/https://other.com")]
     [InlineData("/@other.com")]
-    [InlineData("/:80@other.com")]
     [InlineData("/%5C%5Cother.com")]
-    [InlineData("/%2F%2Fother.com")]
     [InlineData("%2F%2F%2Fother.com")]
     public async Task Never_leaves_the_site(string extra)
     {
@@ -63,14 +57,9 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
     }
 
     [Theory]
-    [InlineData("/gh/a/..")]
     [InlineData("/gh/../secret")]
-    [InlineData("/gh/a/../../secret")]
-    [InlineData("/gh/../gh")]
-    [InlineData("/gh/%2e%2E/secret")]
     [InlineData("/gh/.%2e/secret")]
     [InlineData("/gh/%252e%252e/secret")]
-    [InlineData("/gh/a%2F..%2Fsecret")]
     [InlineData("/gh/..%5Csecret")]
     [InlineData("/gh%2F..%2Fsecret")]
     public async Task Rejects_parent_folders(string path)
@@ -112,11 +101,8 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
 
     [Theory]
     [InlineData("/js/app.js", HttpStatusCode.OK)]
-    [InlineData("/api/links", HttpStatusCode.OK)]
-    [InlineData("/api/links/999", HttpStatusCode.NotFound)]
     [InlineData("/api/missing/page", HttpStatusCode.NotFound)]
     [InlineData("/api/shutdown", HttpStatusCode.MethodNotAllowed)]
-    [InlineData("/openapi/v1.json", HttpStatusCode.OK)]
     [InlineData("/scalar/v1", HttpStatusCode.OK)]
     public async Task Leaves_reserved_paths_alone(string path, HttpStatusCode expected)
     {

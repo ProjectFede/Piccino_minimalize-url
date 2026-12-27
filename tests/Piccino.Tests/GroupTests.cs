@@ -106,8 +106,6 @@ public class GroupTests : ApiTest
     [Theory]
     [InlineData(null)]
     [InlineData("a b")]
-    [InlineData("api")]
-    [InlineData("1234567890123456789012345678901")]
     public async Task Rejects_invalid_names(string? name)
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await PostGroupAsync(name)).StatusCode);

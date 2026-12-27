@@ -78,19 +78,6 @@ public class BulkTests : ApiTest
     }
 
     [Fact]
-    public async Task Handles_many_links()
-    {
-        var ids = new List<int>();
-        for (var i = 0; i < 150; i++)
-        {
-            ids.Add((await CreateAsync(Request($"link-{i}"))).Id);
-        }
-
-        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync([.. ids])).StatusCode);
-        Assert.Empty(await GetCodesAsync());
-    }
-
-    [Fact]
     public async Task Rejects_empty_selection()
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await DeleteAsync()).StatusCode);

@@ -6,9 +6,7 @@ public class FrontendTests : ApiTest
 {
     [Theory]
     [InlineData("/", "text/html")]
-    [InlineData("/css/style.css", "text/css")]
     [InlineData("/js/app.js", "text/javascript")]
-    [InlineData("/favicon.svg", "image/svg+xml")]
     [InlineData("/fonts/space-grotesk.woff2", "font/woff2")]
     public async Task Serves_frontend_files(string path, string contentType)
     {

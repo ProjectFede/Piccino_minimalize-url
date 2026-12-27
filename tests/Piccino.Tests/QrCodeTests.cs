@@ -25,10 +25,4 @@ public class QrCodeTests : ApiTest
         Assert.Equal(HttpStatusCode.OK, (await Client.GetAsync($"/api/links/{longest.Id}/qr")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Client.GetAsync($"/api/links/{tooLong.Id}/qr")).StatusCode);
     }
-
-    [Fact]
-    public async Task Returns_not_found_for_unknown_id()
-    {
-        Assert.Equal(HttpStatusCode.NotFound, (await Client.GetAsync("/api/links/99/qr")).StatusCode);
-    }
 }

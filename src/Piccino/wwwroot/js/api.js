@@ -31,6 +31,8 @@ export const updateLink = (id, link) => json(`/links/${id}`, 'PUT', link);
 export const deleteLink = id => send(`/links/${id}`, 'DELETE');
 export const deleteLinks = ids => send('/links/delete', 'POST', { ids });
 export const changeTag = (ids, tagId) => send('/links/tag', 'PUT', { ids, tagId });
+export const checkLinks = () => json('/links/check', 'PUT');
+export const keepLink = id => send(`/links/${id}/keep`, 'PUT');
 export const pinLinks = ids => send('/links/pinned', 'PUT', { ids });
 export const getQrCode = async id => (await send(`/links/${id}/qr`)).blob();
 

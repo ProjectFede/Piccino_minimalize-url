@@ -12,6 +12,9 @@ public class ShortLink
     public int ClickCount { get; set; }
     public bool AcceptsExtra { get; set; }
     public int? PinOrder { get; set; }
+    public bool IsKept { get; set; }
+    public DateTime? CheckedAt { get; set; }
+    public int? CheckError { get; set; }
     public int? TagId { get; set; }
     public Tag? Tag { get; set; }
     public List<DailyClicks> DailyClicks { get; set; } = [];

@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
+  checkNote, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
 } from './links.js';
 import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
@@ -96,8 +96,8 @@ function openSection(name) {
 }
 
 function renderSidebar() {
-  const { expired, unused } = linksToReview(links);
-  const reviewCount = expired.length + unused.length;
+  const { broken, expired, unused } = linksToReview(links);
+  const reviewCount = broken.length + expired.length + unused.length;
   const item = (key, label, count, options = {}) => navItem({
     key, label, count, current: section === key, onSelect: () => openSection(key), ...options
   });
@@ -142,18 +142,49 @@ function renderSection() {
 }
 
 function renderReview() {
-  const { expired, unused } = linksToReview(links);
-  const row = link => reviewRow(link, {
-    onExtend: link.isActive ? null : () => showEdit(link, isPastExpiry(link) ? 'expiresAt' : 'clickLimit'),
-    onDelete: () => showDelete(link)
-  });
+  const { broken, expired, unused } = linksToReview(links);
+  const row = (link, options) => reviewRow(link, { onDelete: () => showDelete(link), ...options });
   const sections = [
-    expired.length ? reviewSection('Expired', 'They no longer open.', expired.map(row)) : null,
-    unused.length ? reviewSection('Never opened', 'Saved more than 30 days ago.', unused.map(row)) : null
+    broken.length ? reviewSection('Not responding', 'The page did not answer in the last check.', broken.map(link =>
+      row(link, { note: checkNote(link), fix: 'Edit address', onFix: () => showEdit(link) }))) : null,
+    expired.length ? reviewSection('Expired', 'They no longer open.', expired.map(link =>
+      row(link, isPastExpiry(link)
+        ? { note: endNote(link), fix: 'Extend', onFix: () => showEdit(link, 'expiresAt') }
+        : { note: endNote(link), fix: 'Raise limit', onFix: () => showEdit(link, 'clickLimit') }))) : null,
+    unused.length ? reviewSection('Never opened', 'Saved more than 7 days ago.', unused.map(link =>
+      row(link, { fix: 'Keep', onFix: () => keep(link) }))) : null
   ].filter(Boolean);
   byId('review').replaceChildren(...(sections.length
     ? sections
     : [element('p', { class: 'box empty' }, 'Nothing to review. All your links work and you use them.')]));
+}
+
+async function keep(link) {
+  try {
+    await api.keepLink(link.id);
+    await refresh();
+    showToast(`/${link.code} stays. It won't be listed here again.`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function checkLinks() {
+  const button = byId('check-links');
+  button.disabled = true;
+  byId('check-label').textContent = 'Checking…';
+  try {
+    const { checked, notResponding } = await api.checkLinks();
+    if (!document.querySelector('dialog[open]')) {
+      await refresh();
+    }
+    showToast(`${linkCount(checked)} checked, ${notResponding ? `${notResponding} not responding` : 'all working'}`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+    byId('check-label').textContent = 'Check links now';
+  }
 }
 
 function renderSettings() {
@@ -1153,6 +1184,8 @@ sortable(byId('group-view'), '.group-row', {
   },
   onCancel: render
 });
+
+byId('check-links').addEventListener('click', checkLinks);
 
 byId('manage-groups').addEventListener('click', () => showGroups());
 

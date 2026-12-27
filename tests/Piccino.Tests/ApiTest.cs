@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,6 +21,32 @@ public class FakeBrowser : Browser
     public override void OpenPage(string url) => Pages.Add(url);
 }
 
+public class FakeSites : HttpMessageHandler
+{
+    private int _open;
+
+    public Dictionary<string, Func<HttpResponseMessage>> Answers { get; } = [];
+
+    public ConcurrentQueue<string> Visited { get; } = [];
+
+    public int MostAtOnce { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var address = request.RequestUri!.AbsoluteUri;
+        Visited.Enqueue(address);
+        var open = Interlocked.Increment(ref _open);
+        lock (Answers)
+        {
+            MostAtOnce = Math.Max(MostAtOnce, open);
+        }
+
+        await Task.Delay(20, cancellationToken);
+        Interlocked.Decrement(ref _open);
+        return Answers.TryGetValue(address, out var answer) ? answer() : new HttpResponseMessage(HttpStatusCode.OK);
+    }
+}
+
 public class PiccinoFactory : WebApplicationFactory<Program>
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("piccino-tests-").FullName;
@@ -28,9 +56,15 @@ public class PiccinoFactory : WebApplicationFactory<Program>
             .UseSetting("DatabasePath", Path.Combine(_folder, "test.db"))
             .UseSetting("DesktopPath", _folder)
             .UseSetting("StartupPath", Directory.CreateDirectory(Path.Combine(_folder, "startup")).FullName)
-            .ConfigureTestServices(services => services.AddSingleton<Browser>(Browser));
+            .ConfigureTestServices(services =>
+            {
+                services.AddSingleton<Browser>(Browser);
+                services.AddHttpClient(LinkChecker.ClientName).ConfigurePrimaryHttpMessageHandler(() => Sites);
+            });
 
     public FakeBrowser Browser { get; } = new();
+
+    public FakeSites Sites { get; } = new();
 
     public string ShortcutPath => Path.Combine(_folder, "Piccino.lnk");
 
@@ -75,6 +109,8 @@ public abstract class ApiTest : IDisposable
     protected string StartupPath => _factory.StartupPath;
 
     protected List<string> OpenedPages => _factory.Browser.Pages;
+
+    protected FakeSites Sites => _factory.Sites;
 
     protected static LinkRequest Request(
         string? code = null,
