@@ -87,7 +87,11 @@ body {
 }
 
 .nav-scroll {
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, max-content) auto minmax(0, max-content);
+  align-content: start;
   min-height: 0;
   margin: 0 -14px;
   padding: 0 14px 14px;
@@ -99,6 +103,14 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+}
+
+#nav-groups, #nav-tags {
+  grid-template-columns: 194px;
+  margin: -4px -14px;
+  padding: 4px 0 4px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .nav-head {
@@ -495,21 +507,6 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 22px;
-}
-
-.totals div {
-  display: flex;
-  gap: 7px;
-}
-
-.totals dd {
-  font-weight: 700;
 }
 
 #save-bookmark {
@@ -1180,8 +1177,10 @@ dialog .error {
   display: grid;
   gap: 10px;
   max-height: 45vh;
-  margin: -5px -10px -10px -5px;
+  margin: -5px -20px -10px -5px;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   padding: 5px 10px 10px 5px;
   list-style: none;
 }
@@ -1226,10 +1225,64 @@ dialog .error {
 
 .side {
   display: flex;
-  flex-direction: column;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 18px 24px;
   min-width: 0;
   min-height: 0;
-  padding-bottom: 6px;
+  margin: -5px -8px 0 -5px;
+  padding: 5px 8px 6px 5px;
+  overflow: hidden;
+}
+
+.side > * {
+  width: 100%;
+}
+
+.overview {
+  padding: 14px 20px;
+  border-radius: 13px;
+}
+
+.totals {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 10px;
+}
+
+.totals div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.totals dt, .overview-days {
+  font-size: 13px;
+}
+
+.totals dd {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.overview-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 42px;
+  border-bottom: 2px solid var(--line);
+}
+
+.overview-chart span {
+  flex: 1;
+  background: var(--text);
+}
+
+.overview-days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
 }
 
 .links {
@@ -1284,11 +1337,11 @@ dialog .error {
   cursor: pointer;
 }
 
-.check:checked {
+.check:checked, [aria-checked="true"] > .check {
   background: var(--accent);
 }
 
-.check:checked::after {
+.check:checked::after, [aria-checked="true"] > .check::after {
   content: "";
   width: 5px;
   height: 10px;
@@ -1679,45 +1732,82 @@ dialog .error {
   position: fixed;
   inset: auto;
   margin: 0;
-  padding: 0;
+  padding: 6px;
   overflow: auto;
+  scrollbar-width: thin;
   background: var(--card);
   border: 2px solid var(--line);
-  border-radius: 9px;
-  box-shadow: 6px 6px 0 var(--line);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--line);
   color: var(--text);
 }
 
 .menu button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 13px;
-  background: none;
+  min-height: 36px;
+  padding: 6px 10px;
+  background: var(--card);
   border: 0;
+  border-radius: 7px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.menu button + button {
+  margin-top: 2px;
+}
+
+.menu button + .manage {
+  margin-top: 12px;
+}
+
+.menu button + .manage::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0 auto;
+  border-top: 2px solid var(--line);
 }
 
 .menu .manage {
   position: sticky;
   bottom: 0;
-  background: var(--card);
+  box-shadow: 0 0 0 6px var(--card);
+}
+
+.menu .check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.menu-note {
+  margin-left: auto;
+  padding-left: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.menu [aria-checked="true"] {
+  background: var(--accent);
+  color: var(--ink);
 }
 
 .menu [aria-checked="true"] .icon {
   margin-left: auto;
 }
 
-.menu button + button {
-  border-top: 2px solid var(--line);
+.menu button:not([aria-checked="true"]):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 14%, var(--card));
 }
 
-.menu button:hover, .menu button:focus-visible {
-  background: var(--accent);
-  color: var(--ink);
-  outline: 0;
+.menu button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
 }
 
 dialog.box {
@@ -1749,6 +1839,10 @@ dialog h2 {
   padding: 0;
 }
 
+#edit-dialog {
+  width: min(550px, calc(100vw - 32px));
+}
+
 #edit-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1757,6 +1851,35 @@ dialog h2 {
 
 #edit-form > :not(.half) {
   grid-column: 1 / -1;
+}
+
+#edit-delete {
+  margin-right: auto;
+}
+
+.field:has(> .never) {
+  position: relative;
+}
+
+.never {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: none;
+  align-items: center;
+  height: 42px;
+  padding-left: 15px;
+  color: var(--ink);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.unset:not(:focus) {
+  color: transparent;
+}
+
+.unset:not(:focus) + .never {
+  display: flex;
 }
 
 #add-dialog[open], #bookmark-dialog[open], #delete-dialog[open], #groups-dialog[open], #hotkey-dialog[open], #import-dialog[open], #keyword-dialog[open], #qr-dialog[open], #tags-dialog[open] {
@@ -1772,9 +1895,11 @@ dialog h2 {
   display: grid;
   gap: 16px;
   max-height: 40vh;
-  margin: -5px -10px -10px -5px;
+  margin: -5px -20px -10px -5px;
   padding: 5px 10px 10px 5px;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   list-style: none;
 }
 
@@ -2121,6 +2246,18 @@ h3 {
 }
 
 @media (max-height: 800px) {
+  .side {
+    row-gap: 14px;
+  }
+
+  .overview {
+    padding-block: 11px;
+  }
+
+  .overview-chart {
+    height: 34px;
+  }
+
   .main {
     gap: 14px;
     padding-block: 14px;
@@ -2167,6 +2304,12 @@ h3 {
 
   .settings-card .setting {
     padding-block: 9px;
+  }
+}
+
+@media (max-height: 600px) {
+  .nav-scroll {
+    display: block;
   }
 }
 
@@ -2253,6 +2396,6 @@ h3 {
   }
 
   .menu button {
-    padding-block: 12px;
+    min-height: 44px;
   }
 }
