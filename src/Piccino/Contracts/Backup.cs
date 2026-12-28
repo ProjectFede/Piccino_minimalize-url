@@ -24,10 +24,13 @@ public record BackupLink(
     bool AcceptsExtra = false,
     bool IsKept = false) : IValidatableObject
 {
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
-        new LinkRequest(TargetUrl, null, Title, null, ExpiresAt, ClickLimit)
+    public bool CanRestore() => LinkRequest.IsValidUrl(TargetUrl) || !LinkRequest.IsWebUrl(TargetUrl);
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) => CanRestore()
+        ? new LinkRequest(TargetUrl, null, Title, null, ExpiresAt, ClickLimit)
             .Validate(validationContext)
-            .Concat(LinkRequest.CheckCode(Code, nameof(Code)));
+            .Concat(LinkRequest.CheckCode(Code, nameof(Code)))
+        : [];
 }
 
 public record BackupGroup(string Name, string[] Links) : IValidatableObject

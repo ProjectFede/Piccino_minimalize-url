@@ -25,7 +25,10 @@ public class ExtraPartTests() : ApiTest(useKestrel: true)
         (string Target, string Extra, string Expected)[] cases =
         [
             ("https://github.com/ProjectFede", "/Piccino/issues/", "https://github.com/ProjectFede/Piccino/issues/"),
-            ("https://example.com/a/?tab=1#top", "/b?tab=2", "https://example.com/a/b?tab=1#top"),
+            ("https://example.com/a/?tab=1#top", "/b?tab=2", "https://example.com/a/b?tab=1&tab=2#top"),
+            ("https://example.com/a", "/b?q=x%26y&z=%C3%A8", "https://example.com/a/b?q=x%26y&z=%C3%A8"),
+            ("https://example.com/a?id=1", "?q=x", "https://example.com/a?id=1&q=x"),
+            ("https://example.com/a", "%20b%2Fc%3Fq%3Dx%20y%26z=1", "https://example.com/a/b/c?q=x%20y&z=1"),
             ("http://user@example.com:8080", "/b", "http://user@example.com:8080/b"),
             ("https://café.example/déjà", "/b", "https://xn--caf-dma.example/d%C3%A9j%C3%A0/b"),
             ("https://example.com/a", "/a%20b%3Fc%23d%25", "https://example.com/a/a%20b%3Fc%23d%25"),

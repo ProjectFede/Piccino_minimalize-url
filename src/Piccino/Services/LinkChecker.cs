@@ -61,8 +61,10 @@ public class LinkChecker(PiccinoDbContext db, IHttpClientFactory clients)
                     return status;
                 }
 
-                var next = status is >= 300 and < 400 && response.Headers.Location is { } location ? new Uri(page, location) : null;
-                if (next is null || !next.Host.Equals(address.Host, StringComparison.OrdinalIgnoreCase))
+                if (status is < 300 or >= 400
+                    || !Uri.TryCreate(page, response.Headers.Location, out var next)
+                    || (next.Scheme != Uri.UriSchemeHttp && next.Scheme != Uri.UriSchemeHttps)
+                    || !next.Host.Equals(address.Host, StringComparison.OrdinalIgnoreCase))
                 {
                     return null;
                 }

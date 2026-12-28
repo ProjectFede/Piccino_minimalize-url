@@ -13,8 +13,13 @@ public partial class RedirectController(LinkService links, GroupService groups) 
     [ResponseCache(NoStore = true)]
     public async Task<IActionResult> Open()
     {
-        var (code, extra) = ReadPath();
-        var result = await links.RegisterClickAsync(code, extra);
+        if (Request.Headers["Sec-Purpose"].ToString().Contains("prefetch"))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var (code, extra, query) = ReadPath();
+        var result = await links.RegisterClickAsync(code, extra, query);
         if (result.Outcome == ClickOutcome.Registered)
         {
             return Redirect(result.TargetUrl!);
@@ -50,8 +55,9 @@ public partial class RedirectController(LinkService links, GroupService groups) 
         return File("~/index.html", "text/html; charset=utf-8");
     }
 
-    private (string Code, string Extra) ReadPath()
+    private (string Code, string Extra, string Query) ReadPath()
     {
+        var query = Request.QueryString.ToUriComponent().TrimStart('?');
         var path = HttpContext.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget.Split('?')[0];
         if (!path.StartsWith('/'))
         {
@@ -61,15 +67,28 @@ public partial class RedirectController(LinkService links, GroupService groups) 
         var separator = SeparatorPattern().Match(path, 1);
         if (!separator.Success)
         {
-            return (Uri.UnescapeDataString(path[1..]), "");
+            return (Uri.UnescapeDataString(path[1..]), "", query);
         }
 
+        var code = Uri.UnescapeDataString(path[1..separator.Index]);
         var extra = path[(separator.Index + separator.Length)..];
+        if (separator.Value == "/")
+        {
+            return (code, extra, query);
+        }
+
+        var parts = QueryStartPattern().Split(extra, 2);
         return (
-            Uri.UnescapeDataString(path[1..separator.Index]),
-            separator.Value == "/" ? extra : extra.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase));
+            code,
+            parts[0].Replace("%2F", "/", StringComparison.OrdinalIgnoreCase),
+            parts.Length == 1 ? query : parts[1]
+                .Replace("%3D", "=", StringComparison.OrdinalIgnoreCase)
+                .Replace("%26", "&", StringComparison.OrdinalIgnoreCase));
     }
 
     [GeneratedRegex("/|%2F|%20", RegexOptions.IgnoreCase)]
     private static partial Regex SeparatorPattern();
+
+    [GeneratedRegex("%3F", RegexOptions.IgnoreCase)]
+    private static partial Regex QueryStartPattern();
 }

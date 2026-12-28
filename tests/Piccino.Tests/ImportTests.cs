@@ -6,7 +6,7 @@ namespace Piccino.Tests;
 
 public class ImportTests : ApiTest
 {
-    private Task<HttpResponseMessage> ImportAsync(params LinkRequest[] links) =>
+    private Task<HttpResponseMessage> ImportAsync(params ImportedLink[] links) =>
         Client.PostAsJsonAsync("/api/links/import", new ImportRequest(links), Json);
 
     [Fact]
@@ -15,13 +15,17 @@ public class ImportTests : ApiTest
         await CreateAsync(Request("saved", "https://example.com/saved"));
 
         var response = await ImportAsync(
-            Request(url: "https://github.com/a", title: "A"),
-            Request(url: "https://github.com/b"),
-            Request(url: "https://github.com/a"),
-            Request(url: "https://example.com/saved"));
+            new("https://github.com/a", "A"),
+            new("https://github.com/b", null),
+            new("https://github.com/a", null),
+            new("https://example.com/saved", null),
+            new("https:///example.com", null),
+            new("http://192.168.1.300", null),
+            new("javascript:alert(1)", null),
+            new(null, null));
 
-        Assert.Equal(new ImportResult(2, 2), await response.Content.ReadFromJsonAsync<ImportResult>());
+        Assert.Equal(new ImportResult(2, 6), await response.Content.ReadFromJsonAsync<ImportResult>());
         Assert.Equal(["github-2", "github", "saved"], await GetCodesAsync());
-        Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync(Request(url: "javascript:alert(1)"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ImportAsync()).StatusCode);
     }
 }

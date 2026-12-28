@@ -37,6 +37,13 @@ public class TagTests : ApiTest
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(new TagResponse(id, "office", TagColor.Orange), (await GetAsync(link.Id)).Tag);
+
+        await CreateTagAsync("Università");
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync(id, new("OFFICE"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await PutAsync(id, new("UNIVERSITÀ"))).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await Client.PostAsJsonAsync("/api/tags", new TagRequest("università"), Json)).StatusCode);
     }
 
     [Fact]

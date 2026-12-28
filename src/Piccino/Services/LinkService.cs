@@ -90,13 +90,15 @@ public class LinkService(PiccinoDbContext db)
         return (await SaveAsync(link, request with { TargetUrl = RemoveTracking(request.TargetUrl!) }), link);
     }
 
-    public async Task<ImportResult> ImportAsync(LinkRequest[] requests)
+    public async Task<ImportResult> ImportAsync(ImportedLink[] links)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var knownUrls = await db.ShortLinks.Select(l => l.TargetUrl).ToHashSetAsync();
         var added = 0;
 
-        foreach (var request in requests.Where(r => knownUrls.Add(r.TargetUrl!)))
+        foreach (var request in links
+            .Select(l => new LinkRequest(l.TargetUrl, null, l.Title, null, null, null))
+            .Where(r => !r.Validate(new(r)).Any() && knownUrls.Add(r.TargetUrl!)))
         {
             db.ShortLinks.Add(new()
             {
@@ -110,7 +112,7 @@ public class LinkService(PiccinoDbContext db)
         }
 
         await transaction.CommitAsync();
-        return new(added, requests.Length - added);
+        return new(added, links.Length - added);
     }
 
     public Task<SaveResult> UpdateAsync(ShortLink link, LinkRequest request) => SaveAsync(link, request);
@@ -173,7 +175,7 @@ public class LinkService(PiccinoDbContext db)
         return SaveResult.Saved;
     }
 
-    public async Task<ClickResult> RegisterClickAsync(string code, string extra = "")
+    public async Task<ClickResult> RegisterClickAsync(string code, string extra = "", string query = "")
     {
         if (GoesToParent(extra))
         {
@@ -211,7 +213,7 @@ public class LinkService(PiccinoDbContext db)
         await transaction.CommitAsync();
 
         var url = ToAsciiUrl(link.TargetUrl);
-        return new(ClickOutcome.Registered, extra == "" ? url : AddExtra(url, extra));
+        return new(ClickOutcome.Registered, link.AcceptsExtra && extra + query != "" ? AddExtra(url, extra, query) : url);
     }
 
     public static string? CreateQrCode(ShortLink link)
@@ -394,10 +396,15 @@ public class LinkService(PiccinoDbContext db)
         return extra.Split('/', '\\').Contains("..");
     }
 
-    private static string AddExtra(string url, string extra)
+    private static string AddExtra(string url, string extra, string query)
     {
         var builder = new UriBuilder(url);
-        builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
+        if (extra != "")
+        {
+            builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
+        }
+
+        builder.Query = string.Join('&', new[] { builder.Query.TrimStart('?'), query }.Where(q => q != ""));
         return builder.Uri.AbsoluteUri;
     }
 
