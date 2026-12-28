@@ -34,8 +34,10 @@ Con Piccino dai a ognuna un nome breve e lo scrivi nella barra degli indirizzi. 
 | --- | --- |
 | `localhost:5211/ticket` | la bacheca dei ticket del tuo team, con i filtri già applicati |
 | `localhost:5211/ore` | il foglio ore da compilare ogni venerdì |
-| `localhost:5211/router` | la pagina di configurazione del router |
 | `localhost:5211/treno` | l'orario del treno che prendi per andare al lavoro |
+| `p router` | la pagina di configurazione del router |
+
+Per scrivere `p` al posto di `localhost:5211/` serve una breve impostazione, una volta sola: in Settings, accanto a "From the address bar", premi "Set up".
 
 > [!NOTE]
 > Piccino è per chi lo installa: i nomi brevi funzionano solo sul tuo computer, mentre l'app è avviata. Non serve a creare link da mandare ad altri.
