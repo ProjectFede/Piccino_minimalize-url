@@ -1192,8 +1192,10 @@ dialog .error {
   display: grid;
   gap: 10px;
   max-height: 45vh;
-  margin: -5px -10px -10px -5px;
+  margin: -5px -20px -10px -5px;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   padding: 5px 10px 10px 5px;
   list-style: none;
 }
@@ -1784,9 +1786,11 @@ dialog h2 {
   display: grid;
   gap: 16px;
   max-height: 40vh;
-  margin: -5px -10px -10px -5px;
+  margin: -5px -20px -10px -5px;
   padding: 5px 10px 10px 5px;
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   list-style: none;
 }
 
