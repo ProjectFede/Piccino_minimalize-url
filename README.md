@@ -32,8 +32,10 @@ With Piccino you give each one a short name and type it in the address bar. For 
 | --- | --- |
 | `localhost:5211/board` | your team's ticket board, with the filters already applied |
 | `localhost:5211/timesheet` | the timesheet you fill in every Friday |
-| `localhost:5211/router` | your router's settings page |
 | `localhost:5211/train` | the timetable of the train you take to work |
+| `p router` | your router's settings page |
+
+To type `p` instead of `localhost:5211/`, set it up once: in Settings, next to "From the address bar", press "Set up".
 
 > [!NOTE]
 > Piccino is for the person who installs it: short names work only on your computer, while the app is running. It is not meant for creating links to send to other people.
