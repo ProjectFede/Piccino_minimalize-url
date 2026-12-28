@@ -2,11 +2,9 @@ import { element, icon } from './dom.js';
 import { groupLinkRow } from './links.js';
 import { linkCount } from './tags.js';
 
-export function groupItems(groups, onChoose, onManage) {
+export function groupItems(groups, optionsOf, onManage) {
   return [
-    ...groups.map(group => ({
-      label: `/${group.name} (${group.linkIds.length})`, icon: 'group', run: () => onChoose(group)
-    })),
+    ...groups.map(group => ({ label: `/${group.name}`, ...optionsOf(group) })),
     { label: 'Manage groups', icon: 'edit', className: 'manage', run: onManage }
   ];
 }

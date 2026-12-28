@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
+  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, overview, pinnedLinks, quickLink, reviewRow, reviewSection
 } from './links.js';
 import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
@@ -64,6 +64,7 @@ let activeResult = 0;
 let sort = sorts.find(item => item.value === localStorage.getItem('sort')) ?? sorts[0];
 let createTagId = null;
 let editTagId = null;
+let editGroups = new Map();
 let openLink = null;
 let confirmAction = null;
 let useNewTag = null;
@@ -80,6 +81,8 @@ let deletion = null;
 
 const currentTag = () => tags.find(tag => section === `tag-${tag.id}`);
 const currentGroup = () => groups.find(group => section === `group-${group.id}`);
+const isInGroup = group => group.linkIds.includes(openLink?.id);
+const isGroupChosen = group => editGroups.get(group.id) ?? isInGroup(group);
 
 function visibleLinks() {
   const text = search.trim().toLowerCase();
@@ -192,7 +195,6 @@ async function checkLinks() {
 }
 
 function renderSettings() {
-  byId('totals').replaceChildren(...totals(links));
   byId('windows-card').hidden = !startup.isSupported;
   byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
   byId('hotkey-now').hidden = !hotkey;
@@ -312,6 +314,12 @@ function renderTagPickers() {
       element('span', { class: 'picker-label' }, tag?.name ?? 'None'),
       icon('chevron'));
   }
+
+  byId('edit-groups').replaceChildren(
+    icon('group'),
+    element('span', { class: 'picker-label' },
+      groups.filter(isGroupChosen).map(group => `/${group.name}`).join(', ') || 'None'),
+    icon('chevron'));
 }
 
 function renderTags() {
@@ -401,13 +409,11 @@ function render() {
     onPin: () => togglePin(selected),
     onEdit: () => showEdit(selected),
     onReactivate: () => reactivate(selected),
-    onMore: button => showMenu(button, [
-      { label: 'Show QR code', icon: 'qr', run: () => showQr(selected) },
-      { label: 'Add to group', icon: 'plus', run: () => chooseGroup(button, [selected.id]) },
-      { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(selected) }
-    ])
+    onQr: () => showQr(selected)
   }) : []));
   detail.scrollTop = detailScroll;
+  byId('overview').hidden = links.length === 0;
+  byId('overview').replaceChildren(...overview(links));
 
   restoreFocus(focusedKey);
 }
@@ -467,14 +473,23 @@ function showMenu(button, items) {
   menu.replaceChildren(...items.map(item => element('button', {
     type: 'button',
     class: item.className,
-    role: item.checked === undefined ? 'menuitem' : 'menuitemradio',
+    role: item.toggle ? 'menuitemcheckbox' : item.checked === undefined ? 'menuitem' : 'menuitemradio',
     'aria-checked': item.checked === undefined ? null : String(item.checked),
-    onclick: () => { menu.hidePopover(); item.run(); }
+    onclick: event => {
+      if (item.toggle) {
+        event.currentTarget.ariaChecked = String(item.toggle());
+        return;
+      }
+      menu.hidePopover();
+      item.run();
+    }
   },
+    item.toggle ? element('span', { class: 'check' }) : null,
     item.dot === undefined ? null : tagDot(item.dot),
     item.icon ? icon(item.icon) : null,
     item.label,
-    item.checked ? icon('check') : null)));
+    item.note ? element('span', { class: 'menu-note' }, item.note) : null,
+    item.checked && !item.toggle ? icon('check') : null)));
 
   (button.closest('dialog') ?? document.body).append(menu);
   menuButton = button;
@@ -518,6 +533,7 @@ function showEdit(link, focus = 'targetUrl') {
 
 function openEditDialog(link, focus) {
   editTagId = link.tag?.id ?? null;
+  editGroups = new Map();
   const fields = editForm.elements;
   fields.targetUrl.value = link.targetUrl;
   fields.code.value = link.code;
@@ -527,9 +543,25 @@ function openEditDialog(link, focus) {
   fields.acceptsExtra.checked = link.acceptsExtra;
   byId('edit-extra-note').textContent = `/${link.code}/page opens a page inside the address`;
   renderTagPickers();
+  renderExpiry();
   showError(editForm, null);
   editDialog.showModal();
   fields[focus].focus();
+}
+
+function renderExpiry() {
+  const { expiresAt } = editForm.elements;
+  expiresAt.classList.toggle('unset', !expiresAt.value && !expiresAt.validity.badInput);
+}
+
+async function saveEditGroups(link) {
+  const changed = groups.filter(group => isGroupChosen(group) !== isInGroup(group));
+  for (const group of changed) {
+    await api.updateGroup(group.id, {
+      name: group.name,
+      linkIds: isInGroup(group) ? group.linkIds.filter(id => id !== link.id) : [...group.linkIds, link.id]
+    });
+  }
 }
 
 function showTags(onCreated = null) {
@@ -602,10 +634,13 @@ function renderAddLinks() {
   byId('add-submit').disabled = chosen === 0;
 }
 
-function chooseGroup(button, ids) {
-  showMenu(button, groupItems(groups,
-    group => addToGroup(group, ids).catch(error => showToast(error.message, true)),
-    () => showGroups(group => addToGroup(group, ids))));
+function showGroupMenu(button, optionsOf, onCreated) {
+  const manage = () => showGroups(onCreated);
+  if (groups.length === 0) {
+    manage();
+    return;
+  }
+  showMenu(button, groupItems(groups, optionsOf, manage));
 }
 
 async function openGroup(id) {
@@ -725,6 +760,7 @@ function showDelete(link) {
     button: 'Delete',
     run: () => {
       deleteDialog.close();
+      editDialog.close();
       return deleteLink(link);
     }
   });
@@ -1155,8 +1191,9 @@ editForm.addEventListener('submit', event => {
       expiresAt: fields.expiresAt.value ? new Date(fields.expiresAt.value).toISOString() : null,
       acceptsExtra: fields.acceptsExtra.checked
     };
-    await finishDeleteOf(values.code);
+    await (editGroups.size ? finishDelete() : finishDeleteOf(values.code));
     const link = await api.updateLink(openLink.id, values);
+    await saveEditGroups(link);
     selectedId = link.id;
     editDialog.close();
     await refresh();
@@ -1349,7 +1386,14 @@ byId('bulk-all').addEventListener('click', () => {
 byId('bulk-tag').addEventListener('click', event =>
   showMenu(event.currentTarget, tagItems(tags, undefined, changeCheckedTag, () => showTags(changeCheckedTag))));
 
-byId('bulk-group').addEventListener('click', event => chooseGroup(event.currentTarget, [...checkedIds]));
+byId('bulk-group').addEventListener('click', event => {
+  const ids = [...checkedIds];
+  showGroupMenu(event.currentTarget, group => ({
+    note: linkCount(group.linkIds.length),
+    icon: 'group',
+    run: () => addToGroup(group, ids).catch(error => showToast(error.message, true))
+  }), group => addToGroup(group, ids));
+});
 
 byId('bulk-delete').addEventListener('click', showBulkDelete);
 
@@ -1375,11 +1419,28 @@ function chooseEditTag(id) {
   renderTagPickers();
 }
 
+function chooseEditGroup(group, chosen) {
+  editGroups.set(group.id, chosen);
+  renderTagPickers();
+  return chosen;
+}
+
 byId('create-tag').addEventListener('click', event =>
   showMenu(event.currentTarget, tagItems(tags, createTagId, chooseCreateTag, () => showTags(chooseCreateTag))));
 
 byId('edit-tag').addEventListener('click', event =>
   showMenu(event.currentTarget, tagItems(tags, editTagId, chooseEditTag, () => showTags(chooseEditTag))));
+
+byId('edit-groups').addEventListener('click', event =>
+  showGroupMenu(event.currentTarget, group => ({
+    checked: isGroupChosen(group),
+    toggle: () => chooseEditGroup(group, !isGroupChosen(group))
+  }), group => chooseEditGroup(group, true)));
+
+byId('edit-expiry').addEventListener('input', renderExpiry);
+byId('edit-expiry').addEventListener('blur', renderExpiry);
+
+byId('edit-delete').addEventListener('click', () => showDelete(openLink));
 
 byId('manage-tags').addEventListener('click', () => showTags());
 
