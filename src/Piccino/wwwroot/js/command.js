@@ -48,19 +48,24 @@ export function matchByName(name, links, groups) {
 
 function extraMatch(link, extra) {
   const url = new URL(link.targetUrl);
+  const [path, ...rest] = extra.split('?');
+  const query = rest.join('?');
+  const search = [url.search.slice(1), query].filter(Boolean).join('&');
   return {
     key: `extra-${link.id}`,
     code: `${link.code}/${extra}`,
-    path: [link.code, ...extra.split('/').map(encodeURIComponent)].join('/'),
+    path: [link.code, ...path.split('/').map(encodeURIComponent)].join('/')
+      + (query && `?${encodeURI(query).replace(/%25([\da-f]{2})/gi, '%$1').replaceAll('#', '%23')}`),
     title: 'With an extra part',
-    note: pageAddress(`${url.origin}${url.pathname.replace(/\/$/, '')}/${extra}${url.search}`),
+    note: pageAddress(`${url.origin}${url.pathname.replace(/\/$/, '')}/${path}${search && `?${search}`}`),
     style: link.isActive ? '' : 'ended'
   };
 }
 
 function findExtra(text, links) {
   const [, code, extra] = text.match(/^([a-z\d-]+)[ /]+(.+)$/i) ?? [];
-  const link = code && links.find(item => item.acceptsExtra && item.code.toLowerCase() === code.toLowerCase());
+  const link = code && links.find(item => 
+    item.acceptsExtra && URL.canParse(item.targetUrl) && item.code.toLowerCase() === code.toLowerCase());
   return link && !extra.split(/[/\\]/).includes('..') ? [extraMatch(link, extra), linkMatch(link)] : [];
 }
 

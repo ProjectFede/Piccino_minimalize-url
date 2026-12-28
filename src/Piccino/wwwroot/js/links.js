@@ -38,7 +38,7 @@ function lastDays(link, length) {
 
 function names(link) {
   const url = shortUrl(link.targetUrl);
-  const domain = new URL(link.targetUrl).hostname.replace(/^www\./, '');
+  const domain = URL.canParse(link.targetUrl) ? new URL(link.targetUrl).hostname.replace(/^www\./, '') : null;
   return link.title.toLowerCase().replace(/^www\./, '') === domain
     ? { title: url, url: null }
     : { title: link.title, url };

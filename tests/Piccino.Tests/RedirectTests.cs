@@ -9,7 +9,10 @@ public class RedirectTests : ApiTest
     {
         var link = await CreateAsync(Request("gh", "https://github.com/ProjectFede?tab=repositories"));
 
-        var response = await Client.GetAsync("/GH");
+        using var preload = new HttpRequestMessage(HttpMethod.Get, "/gh") { Headers = { { "Sec-Purpose", "prefetch;prerender" } } };
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Client.SendAsync(preload)).StatusCode);
+
+        var response = await Client.GetAsync("/GH?tab=stars");
 
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Equal("https://github.com/ProjectFede?tab=repositories", response.Headers.Location?.AbsoluteUri);

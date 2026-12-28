@@ -17,7 +17,7 @@ public class TagService(PiccinoDbContext db)
     public async Task<Tag?> CreateAsync(TagRequest request)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        if (await db.Tags.AnyAsync(t => t.Name == request.Name))
+        if (await IsNameUsedAsync(request.Name!))
         {
             return null;
         }
@@ -32,7 +32,7 @@ public class TagService(PiccinoDbContext db)
     public async Task<bool> UpdateAsync(Tag tag, TagRequest request)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        if (await db.Tags.AnyAsync(t => t.Id != tag.Id && t.Name == request.Name))
+        if (request.Name != tag.Name && await IsNameUsedAsync(request.Name!, tag.Id))
         {
             return false;
         }
@@ -45,6 +45,9 @@ public class TagService(PiccinoDbContext db)
     }
 
     public async Task<bool> DeleteAsync(int id) => await db.Tags.Where(t => t.Id == id).ExecuteDeleteAsync() > 0;
+
+    private async Task<bool> IsNameUsedAsync(string name, int tagId = 0) =>
+        (await db.Tags.Where(t => t.Id != tagId).Select(t => t.Name).ToListAsync()).Contains(name, StringComparer.OrdinalIgnoreCase);
 
     private async Task<TagColor> LeastUsedColorAsync()
     {

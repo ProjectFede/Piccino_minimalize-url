@@ -44,7 +44,9 @@ public partial record LinkRequest(
         }
     }
 
-    public static bool IsValidUrl(string? url) =>
+    public static bool IsValidUrl(string? url) => IsWebUrl(url) && !IsWrongIpAddress(new(url!));
+
+    public static bool IsWebUrl(string? url) =>
         url is { Length: <= 2048 }
         && Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
@@ -60,6 +62,9 @@ public partial record LinkRequest(
             yield return new($"/{code} is reserved by Piccino. Choose another name.", [member]);
         }
     }
+
+    private static bool IsWrongIpAddress(Uri uri) =>
+        uri.HostNameType != UriHostNameType.IPv4 && uri.Host.TrimEnd('.').Split('.')[^1].All(char.IsAsciiDigit);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

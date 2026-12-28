@@ -11,6 +11,25 @@ public class PiccinoDbContext(DbContextOptions<PiccinoDbContext> options) : DbCo
     public DbSet<DailyClicks> DailyClicks => Set<DailyClicks>();
     public DbSet<LinkGroup> Groups => Set<LinkGroup>();
 
+    public void UpdateDatabase()
+    {
+        if (!Database.GetPendingMigrations().Any())
+        {
+            return;
+        }
+
+        if (Database.CanConnect())
+        {
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS "__EFMigrationsLock" (
+                    "Id" INTEGER NOT NULL CONSTRAINT "PK___EFMigrationsLock" PRIMARY KEY, "Timestamp" TEXT NOT NULL);
+                DELETE FROM "__EFMigrationsLock" WHERE datetime("Timestamp") < datetime('now', '-1 minute');
+                """);
+        }
+
+        Database.Migrate();
+    }
+
     public async Task<bool> IsNameUsedAsync(string name, int linkId = 0, int groupId = 0) =>
         await ShortLinks.AnyAsync(l => l.Id != linkId && l.Code == name)
         || await Groups.AnyAsync(g => g.Id != groupId && g.Name == name);

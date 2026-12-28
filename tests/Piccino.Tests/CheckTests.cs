@@ -56,6 +56,13 @@ public class CheckTests : ApiTest
         Sites.Visited.Clear();
         Assert.Null(await FindErrorAsync(id, () => Redirect("https://login.other.com/")));
         Assert.Equal(["https://example.com/page", "https://working.example.com/"], Sites.Visited.Order());
+
+        foreach (var address in new[] { "//", "ftp://example.com/moved" })
+        {
+            Assert.Null(await FindErrorAsync(id, () => Redirect(address)));
+        }
+
+        Assert.DoesNotContain(Sites.Visited, v => v.StartsWith("ftp"));
     }
 
     [Fact]

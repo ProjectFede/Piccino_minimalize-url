@@ -731,14 +731,19 @@ async function showQr(link) {
   byId('qr-title').textContent = `QR code for /${link.code}`;
   qrImage.alt = `QR code for ${link.targetUrl}`;
   qrImage.hidden = true;
+  byId('qr-download').disabled = true;
   showError(qrDialog, null);
   qrDialog.showModal();
 
   try {
     const image = await api.getQrCode(link.id);
+    if (openLink !== link) {
+      return;
+    }
     URL.revokeObjectURL(qrImage.src);
     qrImage.src = URL.createObjectURL(image);
     qrImage.hidden = false;
+    byId('qr-download').disabled = false;
   } catch (error) {
     showError(qrDialog, error.message);
   }
@@ -749,6 +754,7 @@ function askToConfirm({ title, text, button, run }) {
   byId('delete-title').textContent = title;
   byId('delete-text').textContent = text;
   byId('delete-confirm').textContent = button;
+  deleteDialog.querySelector('.actions').hidden = false;
   showError(deleteDialog, null);
   deleteDialog.showModal();
 }
@@ -876,6 +882,7 @@ function togglePin(link) {
 }
 
 async function submit(container, button, action) {
+  menu.hidePopover();
   showError(container, null);
   if (button) {
     button.disabled = true;
@@ -1193,7 +1200,12 @@ editForm.addEventListener('submit', event => {
     };
     await (editGroups.size ? finishDelete() : finishDeleteOf(values.code));
     const link = await api.updateLink(openLink.id, values);
-    await saveEditGroups(link);
+    try {
+      await saveEditGroups(link);
+    } catch {
+      await refresh();
+      throw new Error('The link was saved, but its groups were not. Check them and press Save again.');
+    }
     selectedId = link.id;
     editDialog.close();
     await refresh();
@@ -1253,7 +1265,7 @@ importForm.addEventListener('submit', event => {
     importDialog.close();
     resetFilters();
     await refresh();
-    showToast(`${linkCount(added)} imported${skipped ? `, ${skipped} already there` : ''}`);
+    showToast(`${linkCount(added)} imported${skipped ? `, ${skipped} skipped` : ''}`);
   });
 });
 
@@ -1555,8 +1567,8 @@ async function showProblem() {
     problem.link = links.find(link => link.code === name);
     problem.group = groups.find(group => group.name === name);
     problem.heading = 'Did you mean?';
-    if (problem.link?.acceptsExtra && openedAddress.extra) {
-      problem.href = `/${name}/${openedAddress.extra}`;
+    if (problem.link?.acceptsExtra) {
+      problem.href = `/${name}${openedAddress.rest}${location.search}`;
     }
   }
   if (problem.fix) {
@@ -1669,6 +1681,7 @@ addEventListener('scroll', event => {
     menu.hidePopover();
   }
 }, { passive: true, capture: true });
+addEventListener('resize', () => menu.hidePopover());
 addEventListener('focus', () => {
   if (!document.querySelector('dialog[open], :popover-open')) {
     refresh();

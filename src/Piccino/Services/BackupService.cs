@@ -32,7 +32,9 @@ public class BackupService(PiccinoDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        var tags = await db.Tags.ToDictionaryAsync(t => t.Name, StringComparer.OrdinalIgnoreCase);
+        var tags = (await db.Tags.ToListAsync())
+            .DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var saved in backup.Tags)
         {
             var tag = new Tag { Name = saved.Name.Trim(), Color = saved.Color };
@@ -46,7 +48,7 @@ public class BackupService(PiccinoDbContext db)
         var groups = await db.Groups.Select(g => g.Name).ToHashSetAsync(StringComparer.OrdinalIgnoreCase);
         var pinned = links.Values.Where(l => l.PinOrder is not null).ToList();
         var added = new HashSet<ShortLink>();
-        foreach (var saved in backup.Links)
+        foreach (var saved in backup.Links.Where(l => l.CanRestore()))
         {
             var link = new ShortLink
             {
