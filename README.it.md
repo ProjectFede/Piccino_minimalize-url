@@ -146,7 +146,7 @@ Per spegnerlo premi `Ctrl+C` nel terminale. Il database si crea da solo al primo
 
 - **Nomi scritti male**: `/trian` ti propone `/trains`, oppure ti permette di crearlo.
 - **Da controllare**: link scaduti, link che non funzionano più e link che non hai mai aperto.
-- **Statistiche**: clic totali e ultimi 7 giorni per ogni link.
+- **Statistiche**: ultimi 7 giorni per ogni link e ultimi 30 per tutti i link insieme.
 - **Annulla** per 10 secondi dopo aver eliminato un link, e **selezione multipla** per modificarne più di uno insieme.
 - **Backup** in un solo file, anche automatico una volta a settimana. Il ripristino non sovrascrive mai i tuoi link.
 - **Tema chiaro e scuro**, con una pagina che si adatta alla finestra.
