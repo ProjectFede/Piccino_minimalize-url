@@ -11,6 +11,9 @@ public class BackupTests : ApiTest
     private static async Task<HttpResponseMessage> RestoreAsync(HttpClient client, string backup) =>
         await client.PostAsync("/api/backup", new StringContent(backup, Encoding.UTF8, "application/json"));
 
+    private static string SavedLink(string code, string url) =>
+        $$"""{"code":"{{code}}","targetUrl":"{{url}}","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}""";
+
     [Fact]
     public async Task Restores_everything_on_another_computer()
     {
@@ -46,6 +49,10 @@ public class BackupTests : ApiTest
         Assert.Equal(new ImportResult(0, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
         Assert.Equal("https://example.com/new", (await GetAsync(link.Id)).TargetUrl);
         Assert.Equal(["c", "a"], await GetCodesAsync());
+
+        response = await RestoreAsync(Client, $$"""{"tags":[],"links":[{{SavedLink("ip", "http://192.168.1.300")}},{{SavedLink("d", "https://example.com/d")}}],"groups":[]}""");
+        Assert.Equal(new ImportResult(1, 1), await response.Content.ReadFromJsonAsync<ImportResult>());
+        Assert.Equal(["d", "c", "a"], await GetCodesAsync());
     }
 
     [Fact]
@@ -101,8 +108,8 @@ public class BackupTests : ApiTest
         string[] files =
         [
             "{}",
-            """{"tags":[],"links":[{"code":"x","targetUrl":"javascript:alert(1)","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
-            """{"tags":[],"links":[{"code":"api","targetUrl":"https://example.com","title":"x","createdAt":"2026-12-26T00:00:00Z","clickCount":0,"dailyClicks":[]}],"groups":[]}""",
+            $$"""{"tags":[],"links":[{{SavedLink("x", "javascript:alert(1)")}}],"groups":[]}""",
+            $$"""{"tags":[],"links":[{{SavedLink("api", "https://example.com")}}],"groups":[]}""",
             """{"tags":[],"links":[],"groups":[{"name":"a b","links":[]}]}""",
             """{"tags":[{"name":" ","color":"blue"}],"links":[],"groups":[]}"""
         ];

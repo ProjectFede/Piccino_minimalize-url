@@ -100,6 +100,7 @@ public class CreateLinkTests : ApiTest
         LinkRequest[] requests =
         [
             Request(url: null), Request(url: "github.com"), Request(url: "ftp://example.com"), Request(url: "javascript:alert(1)"),
+            Request(url: "http://192.168.1.300"), Request(url: "https://example.com.1/a"),
             Request("a b"), Request("app.js"), Request("café"), Request(new string('a', 31)), Request("SCALAR"),
             Request(clickLimit: 0), Request(title: new string('a', 201)), Request(tagId: 99)
         ];

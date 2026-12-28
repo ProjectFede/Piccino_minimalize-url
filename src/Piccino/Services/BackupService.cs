@@ -46,7 +46,7 @@ public class BackupService(PiccinoDbContext db)
         var groups = await db.Groups.Select(g => g.Name).ToHashSetAsync(StringComparer.OrdinalIgnoreCase);
         var pinned = links.Values.Where(l => l.PinOrder is not null).ToList();
         var added = new HashSet<ShortLink>();
-        foreach (var saved in backup.Links)
+        foreach (var saved in backup.Links.Where(l => l.CanRestore()))
         {
             var link = new ShortLink
             {

@@ -60,7 +60,8 @@ function extraMatch(link, extra) {
 
 function findExtra(text, links) {
   const [, code, extra] = text.match(/^([a-z\d-]+)[ /]+(.+)$/i) ?? [];
-  const link = code && links.find(item => item.acceptsExtra && item.code.toLowerCase() === code.toLowerCase());
+  const link = code && links.find(item => 
+    item.acceptsExtra && URL.canParse(item.targetUrl) && item.code.toLowerCase() === code.toLowerCase());
   return link && !extra.split(/[/\\]/).includes('..') ? [extraMatch(link, extra), linkMatch(link)] : [];
 }
 
