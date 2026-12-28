@@ -160,12 +160,26 @@ export function groupLinkRow(link, onRemove) {
     }, icon('close')));
 }
 
-export function totals(links) {
+export function overview(links) {
   const total = (label, value) => element('div', {}, element('dt', { class: 'muted' }, label), element('dd', {}, value.toLocaleString('en-GB')));
+  const days = links.map(link => lastDays(link, recentDays))
+    .reduce((totals, linkDays) => totals.map((count, index) => count + linkDays[index].count), Array(recentDays).fill(0));
+  const highest = Math.max(1, ...days);
+  const recent = days.reduce((count, day) => count + day, 0);
+
   return [
-    total('Links', links.length),
-    total('Clicks in 30 days', links.reduce((count, link) => count + recentClicks(link), 0)),
-    total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))
+    element('h3', {}, 'All links'),
+    element('dl', { class: 'totals' },
+      total('Links', links.length),
+      total('Clicks in 30 days', recent),
+      total('All clicks', links.reduce((count, link) => count + link.clickCount, 0))),
+    element('div', { class: 'overview-chart', role: 'img', 'aria-label': `${clicks(recent)} in the last 30 days` },
+      ...days.map(count => {
+        const bar = element('span', {});
+        bar.style.height = `${(count / highest) * 100}%`;
+        return bar;
+      })),
+    element('div', { class: 'overview-days muted' }, element('span', {}, '30 days ago'), element('span', {}, 'today'))
   ];
 }
 

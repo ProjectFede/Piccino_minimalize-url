@@ -4,7 +4,7 @@ import { choice, element, icon, showError, showToast, tagDot } from './dom.js';
 import { download, readBookmarks, toPng } from './files.js';
 import { groupItems, groupPage, groupRow } from './groups.js';
 import {
-  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, pinnedLinks, quickLink, reviewRow, reviewSection, totals
+  checkNote, dayText, endNote, isPastExpiry, lastOpenedDate, linkDetail, linkRow, linksToReview, mostUsed, overview, pinnedLinks, quickLink, reviewRow, reviewSection
 } from './links.js';
 import { findProblem, readAddress, suggestedRow } from './missing.js';
 import { navItem } from './sidebar.js';
@@ -192,7 +192,6 @@ async function checkLinks() {
 }
 
 function renderSettings() {
-  byId('totals').replaceChildren(...totals(links));
   byId('windows-card').hidden = !startup.isSupported;
   byId('toggle-startup').setAttribute('aria-checked', String(startup.isEnabled));
   byId('hotkey-now').hidden = !hotkey;
@@ -408,6 +407,8 @@ function render() {
     ])
   }) : []));
   detail.scrollTop = detailScroll;
+  byId('overview').hidden = links.length === 0;
+  byId('overview').replaceChildren(...overview(links));
 
   restoreFocus(focusedKey);
 }

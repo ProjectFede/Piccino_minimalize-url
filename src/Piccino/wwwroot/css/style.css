@@ -509,21 +509,6 @@ body {
   gap: 10px;
 }
 
-.totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 22px;
-}
-
-.totals div {
-  display: flex;
-  gap: 7px;
-}
-
-.totals dd {
-  font-weight: 700;
-}
-
 #save-bookmark {
   display: flex;
   width: fit-content;
@@ -1240,10 +1225,64 @@ dialog .error {
 
 .side {
   display: flex;
-  flex-direction: column;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 18px 24px;
   min-width: 0;
   min-height: 0;
-  padding-bottom: 6px;
+  margin: -5px -8px 0 -5px;
+  padding: 5px 8px 6px 5px;
+  overflow: hidden;
+}
+
+.side > * {
+  width: 100%;
+}
+
+.overview {
+  padding: 14px 20px;
+  border-radius: 13px;
+}
+
+.totals {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 10px;
+}
+
+.totals div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.totals dt, .overview-days {
+  font-size: 13px;
+}
+
+.totals dd {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.overview-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 42px;
+  border-bottom: 2px solid var(--line);
+}
+
+.overview-chart span {
+  flex: 1;
+  background: var(--text);
+}
+
+.overview-days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
 }
 
 .links {
@@ -2137,6 +2176,18 @@ h3 {
 }
 
 @media (max-height: 800px) {
+  .side {
+    row-gap: 14px;
+  }
+
+  .overview {
+    padding-block: 11px;
+  }
+
+  .overview-chart {
+    height: 34px;
+  }
+
   .main {
     gap: 14px;
     padding-block: 14px;
