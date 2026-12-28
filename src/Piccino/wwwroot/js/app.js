@@ -754,6 +754,7 @@ function askToConfirm({ title, text, button, run }) {
   byId('delete-title').textContent = title;
   byId('delete-text').textContent = text;
   byId('delete-confirm').textContent = button;
+  deleteDialog.querySelector('.actions').hidden = false;
   showError(deleteDialog, null);
   deleteDialog.showModal();
 }
