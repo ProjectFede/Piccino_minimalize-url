@@ -144,7 +144,7 @@ Press `Ctrl+C` in the terminal to stop it. The database is created automatically
 
 - **Mistyped names**: `/trian` suggests `/trains`, or lets you create it.
 - **To review**: expired links, links that no longer work and links you have never opened.
-- **Statistics**: total clicks, and the last 7 days for each link.
+- **Statistics**: the last 7 days for each link, and the last 30 for all of them together.
 - **Undo** for 10 seconds after deleting a link, and **multiple selection** to change several at once.
 - **Backup** in a single file, also automatic once a week. Restoring it never overwrites your links.
 - **Light and dark theme**, on a page that adapts to the window.
