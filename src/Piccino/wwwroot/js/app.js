@@ -1253,7 +1253,7 @@ importForm.addEventListener('submit', event => {
     importDialog.close();
     resetFilters();
     await refresh();
-    showToast(`${linkCount(added)} imported${skipped ? `, ${skipped} already there` : ''}`);
+    showToast(`${linkCount(added)} imported${skipped ? `, ${skipped} skipped` : ''}`);
   });
 });
 

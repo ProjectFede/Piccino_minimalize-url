@@ -90,13 +90,15 @@ public class LinkService(PiccinoDbContext db)
         return (await SaveAsync(link, request with { TargetUrl = RemoveTracking(request.TargetUrl!) }), link);
     }
 
-    public async Task<ImportResult> ImportAsync(LinkRequest[] requests)
+    public async Task<ImportResult> ImportAsync(ImportedLink[] links)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var knownUrls = await db.ShortLinks.Select(l => l.TargetUrl).ToHashSetAsync();
         var added = 0;
 
-        foreach (var request in requests.Where(r => knownUrls.Add(r.TargetUrl!)))
+        foreach (var request in links
+            .Select(l => new LinkRequest(l.TargetUrl, null, l.Title, null, null, null))
+            .Where(r => !r.Validate(new(r)).Any() && knownUrls.Add(r.TargetUrl!)))
         {
             db.ShortLinks.Add(new()
             {
@@ -110,7 +112,7 @@ public class LinkService(PiccinoDbContext db)
         }
 
         await transaction.CommitAsync();
-        return new(added, requests.Length - added);
+        return new(added, links.Length - added);
     }
 
     public Task<SaveResult> UpdateAsync(ShortLink link, LinkRequest request) => SaveAsync(link, request);
