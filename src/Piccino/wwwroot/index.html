@@ -310,20 +310,24 @@
         <label for="edit-url">Address to open</label>
         <input class="box input" id="edit-url" name="targetUrl" type="url" autocomplete="off">
       </div>
-      <div class="field">
+      <div class="field half">
         <label for="edit-code">Short name</label>
         <label class="box input prefixed" for="edit-code">
           <span class="host" aria-hidden="true"></span>
           <input id="edit-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30">
         </label>
       </div>
-      <div class="field">
+      <div class="field half">
         <label for="edit-name">Title</label>
         <input class="box input" id="edit-name" name="title" autocomplete="off" maxlength="200">
       </div>
-      <div class="field">
+      <div class="field half">
         <span class="label" id="edit-tag-label">Tag</span>
         <button type="button" class="box input picker" id="edit-tag" aria-labelledby="edit-tag-label edit-tag" aria-haspopup="menu" aria-expanded="false"></button>
+      </div>
+      <div class="field half">
+        <span class="label" id="edit-groups-label">Groups</span>
+        <button type="button" class="box input picker" id="edit-groups" aria-labelledby="edit-groups-label edit-groups" aria-haspopup="menu" aria-expanded="false"></button>
       </div>
       <div class="field half">
         <label for="edit-limit">Click limit</label>
@@ -332,6 +336,7 @@
       <div class="field half">
         <label for="edit-expiry">Expiry date</label>
         <input class="box input" id="edit-expiry" name="expiresAt" type="datetime-local">
+        <span class="never" aria-hidden="true">Never</span>
       </div>
       <label class="choice">
         <input type="checkbox" class="check" id="edit-extra" name="acceptsExtra">
@@ -339,6 +344,10 @@
       </label>
       <p class="error box" role="alert" hidden></p>
       <div class="actions">
+        <button type="button" class="box button delete" id="edit-delete">
+          <svg class="icon" aria-hidden="true"><use href="#icon-delete"></use></svg>
+          Delete
+        </button>
         <button type="button" class="box button" data-close>Cancel</button>
         <button type="submit" class="box button accent">Save</button>
       </div>

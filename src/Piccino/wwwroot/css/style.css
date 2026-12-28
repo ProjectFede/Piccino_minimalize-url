@@ -1337,11 +1337,11 @@ dialog .error {
   cursor: pointer;
 }
 
-.check:checked {
+.check:checked, [aria-checked="true"] > .check {
   background: var(--accent);
 }
 
-.check:checked::after {
+.check:checked::after, [aria-checked="true"] > .check::after {
   content: "";
   width: 5px;
   height: 10px;
@@ -1778,6 +1778,12 @@ dialog .error {
   box-shadow: 0 0 0 6px var(--card);
 }
 
+.menu .check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
 .menu-note {
   margin-left: auto;
   padding-left: 14px;
@@ -1838,6 +1844,10 @@ dialog h2 {
   padding: 0;
 }
 
+#edit-dialog {
+  width: min(550px, calc(100vw - 32px));
+}
+
 #edit-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1846,6 +1856,35 @@ dialog h2 {
 
 #edit-form > :not(.half) {
   grid-column: 1 / -1;
+}
+
+#edit-delete {
+  margin-right: auto;
+}
+
+.field:has(> .never) {
+  position: relative;
+}
+
+.never {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: none;
+  align-items: center;
+  height: 42px;
+  padding-left: 15px;
+  color: var(--ink);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.unset:not(:focus) {
+  color: transparent;
+}
+
+.unset:not(:focus) + .never {
+  display: flex;
 }
 
 #add-dialog[open], #bookmark-dialog[open], #delete-dialog[open], #groups-dialog[open], #hotkey-dialog[open], #import-dialog[open], #keyword-dialog[open], #qr-dialog[open], #tags-dialog[open] {
