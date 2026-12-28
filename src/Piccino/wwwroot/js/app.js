@@ -731,14 +731,19 @@ async function showQr(link) {
   byId('qr-title').textContent = `QR code for /${link.code}`;
   qrImage.alt = `QR code for ${link.targetUrl}`;
   qrImage.hidden = true;
+  byId('qr-download').disabled = true;
   showError(qrDialog, null);
   qrDialog.showModal();
 
   try {
     const image = await api.getQrCode(link.id);
+    if (openLink !== link) {
+      return;
+    }
     URL.revokeObjectURL(qrImage.src);
     qrImage.src = URL.createObjectURL(image);
     qrImage.hidden = false;
+    byId('qr-download').disabled = false;
   } catch (error) {
     showError(qrDialog, error.message);
   }
