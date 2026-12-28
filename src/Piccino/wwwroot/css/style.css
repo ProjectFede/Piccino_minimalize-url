@@ -87,7 +87,11 @@ body {
 }
 
 .nav-scroll {
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, max-content) auto minmax(0, max-content);
+  align-content: start;
   min-height: 0;
   margin: 0 -14px;
   padding: 0 14px 14px;
@@ -99,6 +103,14 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
+}
+
+#nav-groups, #nav-tags {
+  grid-template-columns: 194px;
+  margin: -4px -14px;
+  padding: 4px 0 4px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .nav-head {
@@ -2167,6 +2179,12 @@ h3 {
 
   .settings-card .setting {
     padding-block: 9px;
+  }
+}
+
+@media (max-height: 600px) {
+  .nav-scroll {
+    display: block;
   }
 }
 
