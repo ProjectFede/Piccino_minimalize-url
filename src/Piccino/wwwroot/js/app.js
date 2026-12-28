@@ -475,6 +475,7 @@ function showMenu(button, items) {
     item.dot === undefined ? null : tagDot(item.dot),
     item.icon ? icon(item.icon) : null,
     item.label,
+    item.note ? element('span', { class: 'menu-note' }, item.note) : null,
     item.checked ? icon('check') : null)));
 
   (button.closest('dialog') ?? document.body).append(menu);
@@ -604,9 +605,13 @@ function renderAddLinks() {
 }
 
 function chooseGroup(button, ids) {
+  const manage = () => showGroups(group => addToGroup(group, ids));
+  if (groups.length === 0) {
+    manage();
+    return;
+  }
   showMenu(button, groupItems(groups,
-    group => addToGroup(group, ids).catch(error => showToast(error.message, true)),
-    () => showGroups(group => addToGroup(group, ids))));
+    group => addToGroup(group, ids).catch(error => showToast(error.message, true)), manage));
 }
 
 async function openGroup(id) {

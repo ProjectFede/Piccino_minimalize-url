@@ -5,7 +5,7 @@ import { linkCount } from './tags.js';
 export function groupItems(groups, onChoose, onManage) {
   return [
     ...groups.map(group => ({
-      label: `/${group.name} (${group.linkIds.length})`, icon: 'group', run: () => onChoose(group)
+      label: `/${group.name}`, note: linkCount(group.linkIds.length), icon: 'group', run: () => onChoose(group)
     })),
     { label: 'Manage groups', icon: 'edit', className: 'manage', run: onManage }
   ];
