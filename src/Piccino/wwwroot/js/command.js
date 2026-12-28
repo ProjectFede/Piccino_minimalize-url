@@ -55,7 +55,7 @@ function extraMatch(link, extra) {
     key: `extra-${link.id}`,
     code: `${link.code}/${extra}`,
     path: [link.code, ...path.split('/').map(encodeURIComponent)].join('/')
-      + (query && `?${encodeURI(query).replaceAll('#', '%23')}`),
+      + (query && `?${encodeURI(query).replace(/%25([\da-f]{2})/gi, '%$1').replaceAll('#', '%23')}`),
     title: 'With an extra part',
     note: pageAddress(`${url.origin}${url.pathname.replace(/\/$/, '')}/${path}${search && `?${search}`}`),
     style: link.isActive ? '' : 'ended'

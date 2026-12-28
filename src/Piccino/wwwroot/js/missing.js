@@ -8,7 +8,7 @@ export function readAddress(pathname) {
   const separator = /\/|%2F|%20/i.exec(pathname.slice(1));
   const code = separator ? pathname.slice(1, separator.index + 1) : pathname.slice(1);
   const extra = separator ? pathname.slice(separator.index + 1 + separator[0].length) : '';
-  return { code: decodeURIComponent(code), extra };
+  return { code: decodeURIComponent(code), extra, rest: pathname.slice(code.length + 1) };
 }
 
 export function findProblem({ code, extra }, links, groups) {
