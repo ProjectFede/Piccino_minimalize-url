@@ -175,7 +175,7 @@ public class LinkService(PiccinoDbContext db)
         return SaveResult.Saved;
     }
 
-    public async Task<ClickResult> RegisterClickAsync(string code, string extra = "")
+    public async Task<ClickResult> RegisterClickAsync(string code, string extra = "", string query = "")
     {
         if (GoesToParent(extra))
         {
@@ -213,7 +213,7 @@ public class LinkService(PiccinoDbContext db)
         await transaction.CommitAsync();
 
         var url = ToAsciiUrl(link.TargetUrl);
-        return new(ClickOutcome.Registered, extra == "" ? url : AddExtra(url, extra));
+        return new(ClickOutcome.Registered, link.AcceptsExtra && extra + query != "" ? AddExtra(url, extra, query) : url);
     }
 
     public static string? CreateQrCode(ShortLink link)
@@ -396,10 +396,15 @@ public class LinkService(PiccinoDbContext db)
         return extra.Split('/', '\\').Contains("..");
     }
 
-    private static string AddExtra(string url, string extra)
+    private static string AddExtra(string url, string extra, string query)
     {
         var builder = new UriBuilder(url);
-        builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
+        if (extra != "")
+        {
+            builder.Path = $"{builder.Path.TrimEnd('/')}/{extra.TrimStart('/')}";
+        }
+
+        builder.Query = string.Join('&', new[] { builder.Query.TrimStart('?'), query }.Where(q => q != ""));
         return builder.Uri.AbsoluteUri;
     }
 

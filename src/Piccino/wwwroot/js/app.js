@@ -1567,7 +1567,7 @@ async function showProblem() {
     problem.group = groups.find(group => group.name === name);
     problem.heading = 'Did you mean?';
     if (problem.link?.acceptsExtra && openedAddress.extra) {
-      problem.href = `/${name}/${openedAddress.extra}`;
+      problem.href = `/${name}/${openedAddress.extra}${location.search}`;
     }
   }
   if (problem.fix) {
