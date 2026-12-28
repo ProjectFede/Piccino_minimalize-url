@@ -44,6 +44,10 @@ public class BackupTests : ApiTest
         await Client.PutAsJsonAsync($"/api/links/{link.Id}", Request("a", "https://example.com/new", "New"), Json);
         await CreateAsync(Request("c"));
 
+        var tagId = await SaveOldTagsAsync("Città", "CITTÀ");
+        var recolored = await Client.PutAsJsonAsync($"/api/tags/{tagId}", new TagRequest("CITTÀ", TagColor.Pink), Json);
+        Assert.Equal(HttpStatusCode.OK, recolored.StatusCode);
+
         var response = await RestoreAsync(Client, backup);
 
         Assert.Equal(new ImportResult(0, 1), await response.Content.ReadFromJsonAsync<ImportResult>());

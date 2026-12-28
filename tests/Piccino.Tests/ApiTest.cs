@@ -10,6 +10,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Piccino.Contracts;
+using Piccino.Data;
 using Piccino.Models;
 using Piccino.Services;
 
@@ -153,6 +154,16 @@ public abstract class ApiTest : IDisposable
         var response = await Client.PostAsJsonAsync("/api/tags", new TagRequest(name, color), Json);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<TagResponse>(Json))!.Id;
+    }
+
+    protected async Task<int> SaveOldTagsAsync(params string[] names)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PiccinoDbContext>();
+        var tags = names.Select(name => new Tag { Name = name }).ToArray();
+        db.Tags.AddRange(tags);
+        await db.SaveChangesAsync();
+        return tags[^1].Id;
     }
 
     protected async Task<GroupResponse> CreateGroupAsync(string name, params int[] linkIds)

@@ -32,7 +32,9 @@ public class BackupService(PiccinoDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
 
-        var tags = await db.Tags.ToDictionaryAsync(t => t.Name, StringComparer.OrdinalIgnoreCase);
+        var tags = (await db.Tags.ToListAsync())
+            .DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var saved in backup.Tags)
         {
             var tag = new Tag { Name = saved.Name.Trim(), Color = saved.Color };
