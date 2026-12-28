@@ -882,6 +882,7 @@ function togglePin(link) {
 }
 
 async function submit(container, button, action) {
+  menu.hidePopover();
   showError(container, null);
   if (button) {
     button.disabled = true;
@@ -1680,6 +1681,7 @@ addEventListener('scroll', event => {
     menu.hidePopover();
   }
 }, { passive: true, capture: true });
+addEventListener('resize', () => menu.hidePopover());
 addEventListener('focus', () => {
   if (!document.querySelector('dialog[open], :popover-open')) {
     refresh();
