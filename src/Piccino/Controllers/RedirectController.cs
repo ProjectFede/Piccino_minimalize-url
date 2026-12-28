@@ -13,6 +13,11 @@ public partial class RedirectController(LinkService links, GroupService groups) 
     [ResponseCache(NoStore = true)]
     public async Task<IActionResult> Open()
     {
+        if (Request.Headers["Sec-Purpose"].ToString().Contains("prefetch"))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
         var (code, extra, query) = ReadPath();
         var result = await links.RegisterClickAsync(code, extra, query);
         if (result.Outcome == ClickOutcome.Registered)
