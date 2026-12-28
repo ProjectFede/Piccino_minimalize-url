@@ -1761,11 +1761,11 @@ dialog .error {
   margin-top: 2px;
 }
 
-.menu button + :is(.delete, .manage) {
+.menu button + .manage {
   margin-top: 12px;
 }
 
-.menu button + :is(.delete, .manage)::before {
+.menu button + .manage::before {
   content: "";
   position: absolute;
   inset: -7px 0 auto;
@@ -1803,11 +1803,6 @@ dialog .error {
 
 .menu button:not([aria-checked="true"]):is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--text) 14%, var(--card));
-}
-
-.menu button.delete:is(:hover, :focus-visible) {
-  background: var(--error);
-  color: var(--ink);
 }
 
 .menu button:focus-visible {

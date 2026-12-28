@@ -409,11 +409,7 @@ function render() {
     onPin: () => togglePin(selected),
     onEdit: () => showEdit(selected),
     onReactivate: () => reactivate(selected),
-    onMore: button => showMenu(button, [
-      { label: 'Show QR code', icon: 'qr', run: () => showQr(selected) },
-      { label: 'Add to group', icon: 'plus', run: () => chooseGroup(button, [selected.id]) },
-      { label: 'Delete', icon: 'delete', className: 'delete', run: () => showDelete(selected) }
-    ])
+    onQr: () => showQr(selected)
   }) : []));
   detail.scrollTop = detailScroll;
   byId('overview').hidden = links.length === 0;
@@ -645,14 +641,6 @@ function showGroupMenu(button, optionsOf, onCreated) {
     return;
   }
   showMenu(button, groupItems(groups, optionsOf, manage));
-}
-
-function chooseGroup(button, ids) {
-  showGroupMenu(button, group => ({
-    note: linkCount(group.linkIds.length),
-    icon: 'group',
-    run: () => addToGroup(group, ids).catch(error => showToast(error.message, true))
-  }), group => addToGroup(group, ids));
 }
 
 async function openGroup(id) {
@@ -1398,7 +1386,14 @@ byId('bulk-all').addEventListener('click', () => {
 byId('bulk-tag').addEventListener('click', event =>
   showMenu(event.currentTarget, tagItems(tags, undefined, changeCheckedTag, () => showTags(changeCheckedTag))));
 
-byId('bulk-group').addEventListener('click', event => chooseGroup(event.currentTarget, [...checkedIds]));
+byId('bulk-group').addEventListener('click', event => {
+  const ids = [...checkedIds];
+  showGroupMenu(event.currentTarget, group => ({
+    note: linkCount(group.linkIds.length),
+    icon: 'group',
+    run: () => addToGroup(group, ids).catch(error => showToast(error.message, true))
+  }), group => addToGroup(group, ids));
+});
 
 byId('bulk-delete').addEventListener('click', showBulkDelete);
 

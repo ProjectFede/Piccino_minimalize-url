@@ -302,9 +302,6 @@ export function linkDetail(link, groups, actions) {
       : null,
     link.expiresAt !== null ? option('Expires', dateTimeFormat.format(new Date(link.expiresAt))) : null
   ].filter(Boolean);
-  const more = iconButton('more', 'More actions', 'more', event => actions.onMore(event.currentTarget));
-  more.setAttribute('aria-haspopup', 'menu');
-  more.setAttribute('aria-expanded', 'false');
 
   return [
     element('div', { class: 'detail-head' },
@@ -328,7 +325,7 @@ export function linkDetail(link, groups, actions) {
       }, icon('open'), 'Open'),
       iconButton('copy', 'Copy', 'copy', actions.onCopy),
       iconButton('edit', 'Edit', 'edit', actions.onEdit),
-      more),
+      iconButton('qr', 'Show QR code', 'qr', actions.onQr)),
     options.length ? element('dl', { class: 'detail-options' }, ...options) : null,
     usage(link)
   ].filter(Boolean);
