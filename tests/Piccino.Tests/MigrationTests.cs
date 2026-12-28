@@ -45,9 +45,12 @@ public class MigrationTests
             VALUES (1, 'a', 'https://example.com', 'A', '2026-12-24 10:00:00', 0, 0), (2, 'b', 'https://example.com', 'B', '2026-12-24 10:00:00', 0, 0);
             INSERT INTO Groups (Id, Name) VALUES (1, 'morning');
             INSERT INTO GroupLinks (LinkGroupId, LinksId) VALUES (1, 2), (1, 1);
+            INSERT INTO __EFMigrationsLock (Id, Timestamp) VALUES (1, '2026-12-24 10:00:00+00:00');
             """);
 
-        await db.Database.MigrateAsync();
+        db.UpdateDatabase();
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO __EFMigrationsLock (Id, Timestamp) VALUES (1, '2026-12-24 10:00:00+00:00')");
+        db.UpdateDatabase();
 
         var group = await db.Groups.Include(g => g.Links).ThenInclude(l => l.Link).SingleAsync();
         Assert.Equal(["a", "b"], group.GetOrderedLinks().Select(l => l.Link.Code));

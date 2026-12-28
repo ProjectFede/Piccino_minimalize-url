@@ -49,7 +49,7 @@ var app = builder.Build();
 Directory.CreateDirectory(dataFolder);
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<PiccinoDbContext>().Database.Migrate();
+    scope.ServiceProvider.GetRequiredService<PiccinoDbContext>().UpdateDatabase();
 }
 
 if (app.Environment.IsDevelopment())
