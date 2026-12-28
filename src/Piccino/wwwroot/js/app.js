@@ -1193,7 +1193,12 @@ editForm.addEventListener('submit', event => {
     };
     await (editGroups.size ? finishDelete() : finishDeleteOf(values.code));
     const link = await api.updateLink(openLink.id, values);
-    await saveEditGroups(link);
+    try {
+      await saveEditGroups(link);
+    } catch {
+      await refresh();
+      throw new Error('The link was saved, but its groups were not. Check them and press Save again.');
+    }
     selectedId = link.id;
     editDialog.close();
     await refresh();
